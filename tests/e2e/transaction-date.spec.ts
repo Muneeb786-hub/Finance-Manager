@@ -1,0 +1,32 @@
+import { expect, test } from "@playwright/test"
+import { registerAccount } from "./helpers"
+
+// The browser is deliberately in another timezone than the saved profile.
+test.use({ timezoneId: "America/New_York" })
+
+test("new transactions default to today in the saved timezone just after midnight in Pakistan", async ({ page }) => {
+  await registerAccount(page, "midnight")
+  expect((await page.request.patch("/api/auth/profile", { data: { timezone: "Asia/Karachi" } })).ok()).toBeTruthy()
+  const categories = await (await page.request.get("/api/categories")).json()
+  const food = categories.find((category: { name: string }) => category.name === "Food")
+  const created = await page.request.post("/api/transactions", {
+    data: { type: "EXPENSE", amount: 5, categoryId: food.id, date: "2026-08-31T19:30:00.000Z", description: "Late snack" },
+  })
+  const { id } = await created.json()
+
+  await page.clock.setFixedTime(new Date("2026-09-30T19:30:00.000Z"))
+  await page.goto("/transactions")
+  await page.getByRole("button", { name: "Add Transaction" }).first().click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByLabel("Date")).toHaveValue("2026-10-01")
+  await page.keyboard.press("Escape")
+
+  // Editing shows the same calendar and leaves the saved time alone.
+  await page.getByRole("row").filter({ hasText: "Late snack" }).getByRole("button").first().click()
+  await expect(dialog.getByLabel("Date")).toHaveValue("2026-09-01")
+  await dialog.getByLabel("Description").fill("Midnight snack")
+  await dialog.locator('button[type="submit"]').click()
+  await expect(dialog).toBeHidden()
+  const saved = await (await page.request.get(`/api/transactions/${id}`)).json()
+  expect(saved).toMatchObject({ description: "Midnight snack", date: "2026-08-31T19:30:00.000Z" })
+})

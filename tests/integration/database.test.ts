@@ -14,6 +14,7 @@ import { POST as processRecurring } from "@/app/api/recurring-transactions/proce
 import { GET as exportData, DELETE as wipeData } from "@/app/api/account-data/route"
 import { POST as createBudget } from "@/app/api/budgets/route"
 import { POST as createRecurring } from "@/app/api/recurring-transactions/route"
+import { POST as createTransaction } from "@/app/api/transactions/route"
 import { PATCH as updateTransaction } from "@/app/api/transactions/[id]/route"
 import { POST as exportCsv } from "@/app/api/transactions/export/route"
 import { POST as importCsv } from "@/app/api/transactions/import/route"
@@ -309,5 +310,32 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     expect((await response.json()).transaction.amount).toBe(5)
     expect(await database.transaction.count({ where: { userId: user.id } })).toBe(1)
     vi.restoreAllMocks()
+  })
+
+  it("records today's transactions at the current time in the saved timezone", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-midnight@example.com`, timezone: "Asia/Karachi" } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Food", type: "EXPENSE" } })
+    const createOn = async (date: string) => {
+      const response = await createTransaction(new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ type: "EXPENSE", amount: 5, categoryId: category.id, date, description: "Late snack" }),
+      }))
+      expect(response.status).toBe(201)
+      return (await response.json()).date
+    }
+
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-30T19:30:00.000Z") })
+    try {
+      // It is 00:30 on 1 October in Karachi.
+      expect(await createOn("2026-10-01")).toBe("2026-09-30T19:30:00.000Z")
+      expect(await createOn("2026-09-30")).toBe("2026-09-30T00:00:00.000Z")
+
+      await database.user.update({ where: { id: user.id }, data: { timezone: "America/New_York" } })
+      vi.setSystemTime(new Date("2026-10-01T00:30:00.000Z"))
+      expect(await createOn("2026-09-30")).toBe("2026-10-01T00:30:00.000Z")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

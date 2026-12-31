@@ -59,3 +59,9 @@ export function getZonedYearMonth(date: Date, timeZone: string) {
 export function getZonedDay(date: Date, timeZone: string) {
   return partsAt(date, timeZone).day
 }
+
+/** Calendar date in the given timezone, as YYYY-MM-DD for date inputs. */
+export function getZonedDate(date: Date, timeZone: string) {
+  const { year, month, day } = partsAt(date, timeZone)
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}

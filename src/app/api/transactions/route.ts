@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { getZonedDate } from "@/lib/dates"
 import { TransactionSchema } from "@/lib/validations"
 import { Prisma } from "@prisma/client"
 import { z } from "zod"
@@ -172,11 +173,10 @@ export async function POST(req: Request) {
 
     let txDate = new Date(date)
     const now = new Date()
-    if (
-      txDate.getUTCFullYear() === now.getUTCFullYear() &&
-      txDate.getUTCMonth() === now.getUTCMonth() &&
-      txDate.getUTCDate() === now.getUTCDate()
-    ) {
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+    const timezone = profile?.timezone || "UTC"
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getZonedDate(txDate, timezone)
+    if (day === getZonedDate(now, timezone)) {
       txDate = now
     }
     let recurringId: string | null = null

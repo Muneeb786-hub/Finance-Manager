@@ -4,6 +4,8 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { fetchJson } from "@/lib/api-client"
+import { getZonedDate } from "@/lib/dates"
 import { TransactionSchema } from "@/lib/validations"
 import {
   Dialog,
@@ -52,6 +54,7 @@ export function TransactionModal({
   const [accounts, setAccounts] = React.useState<Account[]>([])
   const [isLoadingData, setIsLoadingData] = React.useState(true)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [timezone, setTimezone] = React.useState<string | null>(null)
 
   const isEditing = !!initialData
 
@@ -69,7 +72,7 @@ export function TransactionModal({
       amount: 0,
       categoryId: "",
       accountId: "",
-      date: new Date().toISOString().split("T")[0],
+      date: "",
       description: "",
       paymentMethod: "OTHER",
       tags: [],
@@ -86,8 +89,10 @@ export function TransactionModal({
       Promise.all([
         fetch("/api/categories").then((r) => r.json()),
         fetch("/api/accounts").then((r) => r.json()),
+        fetchJson<{ timezone?: string }>("/api/auth/profile").catch(() => null),
       ])
-        .then(([cats, accs]) => {
+        .then(([cats, accs, profile]) => {
+          setTimezone(profile?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
           setCategories(Array.isArray(cats) ? cats : [])
           setAccounts(Array.isArray(accs) ? accs : [])
         })
@@ -103,7 +108,7 @@ export function TransactionModal({
         amount: initialData.amount,
         categoryId: initialData.categoryId,
         accountId: initialData.accountId || "",
-        date: new Date(initialData.date).toISOString().split("T")[0],
+        date: "",
         description: initialData.description,
         paymentMethod: initialData.paymentMethod || "OTHER",
         tags: initialData.tags || [],
@@ -114,13 +119,19 @@ export function TransactionModal({
         amount: 0,
         categoryId: "",
         accountId: "",
-        date: new Date().toISOString().split("T")[0],
+        date: "",
         description: "",
         paymentMethod: "OTHER",
         tags: [],
       })
     }
   }, [initialData, reset, isOpen])
+
+  // Dates follow the timezone saved in the profile, not UTC or the browser.
+  React.useEffect(() => {
+    if (!isOpen || !timezone) return
+    setValue("date", getZonedDate(initialData ? new Date(initialData.date) : new Date(), timezone))
+  }, [initialData, isOpen, setValue, timezone])
 
   const filteredCategories = categories.filter((c) => c.type === selectedType)
 
@@ -132,10 +143,13 @@ export function TransactionModal({
         : "/api/transactions"
       const method = isEditing ? "PATCH" : "POST"
 
+      // Keep the original time when the day was not changed.
+      const isSameDay = initialData && timezone && data.date === getZonedDate(new Date(initialData.date), timezone)
+
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify(isSameDay ? { ...data, date: initialData.date } : data),
       })
 
       if (!res.ok) {
@@ -224,7 +238,7 @@ export function TransactionModal({
               <Input
                 id="date"
                 type="date"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !timezone}
                 {...register("date")}
               />
               {errors.date && (
