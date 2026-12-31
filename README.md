@@ -27,15 +27,22 @@ Money is stored as fixed-precision decimals in Postgres, not floats.
 You'll need Node 20+, npm and Docker.
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 docker compose up -d
+until docker compose exec -T postgres pg_isready -h localhost -U postgres; do sleep 1; done
 npx prisma migrate deploy
 npx prisma db seed
 npm run dev
 ```
 
-Then open http://localhost:3004 and log in with `demo@example.com` / `password123`.
+The `until` line waits for Postgres, which needs a few seconds the first time. Without it the migration can fail with `P1001: Can't reach database server`.
+
+Then open http://localhost:3004 and log in with `demo@example.com` / `password123`. The first visit to each page is slow in dev mode while Next.js compiles it.
+
+The seed only creates the demo login, categories and accounts, so the charts start out empty. To fill them, go to Settings → Data & Privacy and choose **Reset Demo Workspace**.
+
+If port 3004, port 5433 or the `finance-manager-db` container name is already taken, see the [development guide](docs/development.md#port-and-container-conflicts).
 
 ## Tests
 
@@ -43,10 +50,12 @@ Then open http://localhost:3004 and log in with `demo@example.com` / `password12
 npm run lint
 npx tsc --noEmit
 npm test                  # unit tests
-npm run test:integration  # needs RUN_DATABASE_TESTS=true and a test DB
-npm run test:e2e          # run `npx playwright install chromium` first
+npm run test:integration  # needs a migrated test DB
+npm run test:e2e          # needs a migrated test DB and Chromium
 npm run build
 ```
+
+The last two test commands use whatever database `DATABASE_URL` points to, which is your development one by default. The [development guide](docs/development.md#database-and-browser-tests) shows how to run them against a disposable database.
 
 ## Upgrading an older database
 
