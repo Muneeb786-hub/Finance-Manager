@@ -51,13 +51,12 @@ Playwright reuses any server already listening on port 3004, along with that ser
 
 ```bash
 npx playwright install chromium
-npm run build
-npm run start
+npm run test:e2e
 ```
 
-Leave that running and run `npm run test:e2e` in a second terminal. Without a running server Playwright starts `npm run dev`, but on a slow or busy machine the first compile of `/dashboard` can outlast the test's 15-second limit.
+Playwright builds the app and starts it for you. It does not use `npm run dev`, because compiling each page on first use can take longer than a test waits.
 
-Stop the server, then remove the test database and its data:
+Afterwards, remove the test database and its data:
 
 ```bash
 docker rm -f -v finance-manager-test-db

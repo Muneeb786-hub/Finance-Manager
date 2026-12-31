@@ -13,9 +13,10 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run dev",
+    // The dev server compiles each route on first use, which can hold a request for 20 seconds.
+    command: process.env.CI ? "npm run start" : "npm run build && npm run start",
     url: "http://127.0.0.1:3004",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 300_000,
   },
 })
