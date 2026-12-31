@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { z } from "zod"
+import { isWriteConflict, retryOnWriteConflict } from "@/lib/transaction-retry"
 import { logError, requestId } from "@/lib/logger"
 
 const ApprovalSchema = z.object({
@@ -77,7 +78,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!category) return NextResponse.json({ message: "Invalid expense category" }, { status: 400 })
     if (finalAccountId && !account) return NextResponse.json({ message: "Invalid account" }, { status: 400 })
 
-    const transaction = await db.$transaction(async (tx) => {
+    const transaction = await retryOnWriteConflict(() => db.$transaction(async (tx) => {
       const claimed = await tx.pendingSyncTransaction.updateMany({
         where: { id: pending.id, userId, status: "PENDING" },
         data: { status: "APPROVED" },
@@ -130,16 +131,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         data: { transactionId: created.id },
       })
       return created
-    }, { isolationLevel: "Serializable" })
+    }, { isolationLevel: "Serializable" }))
 
     return NextResponse.json({ success: true, transaction })
   } catch (error) {
-    const concurrentConflict = error && typeof error === "object" && "code" in error && (error.code === "P2002" || error.code === "P2034")
-    if ((error instanceof Error && error.message === "SYNC_ALREADY_PROCESSED") || concurrentConflict) {
+    if ((error instanceof Error && error.message === "SYNC_ALREADY_PROCESSED") || isWriteConflict(error)) {
       const pending = await db.pendingSyncTransaction.findFirst({ where: { id, userId } })
       const transaction = pending?.transactionId
         ? await db.transaction.findFirst({ where: { id: pending.transactionId, userId }, include: { category: true, account: true } })
         : null
+      if (!transaction) {
+        return NextResponse.json({ message: "This charge was not added. Refresh and try again." }, { status: 409 })
+      }
       return NextResponse.json({ success: true, duplicate: true, transaction })
     }
     logError("demo_sync_approval_failed", error, { requestId: requestId(req), pendingId: id })

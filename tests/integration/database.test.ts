@@ -20,6 +20,7 @@ import { POST as importCsv } from "@/app/api/transactions/import/route"
 import { POST as completeOnboarding } from "@/app/api/onboarding/complete/route"
 import { PATCH as updateProfile } from "@/app/api/auth/profile/route"
 import { POST as createSync } from "@/app/api/bank-sync/route"
+import { db } from "@/lib/db"
 
 const database = new PrismaClient()
 const runDatabaseTests = process.env.RUN_DATABASE_TESTS === "true"
@@ -284,5 +285,29 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     expect((await approve((await receive(rupeeAlert)).id, {})).status).toBe(200)
     const amounts = await database.transaction.findMany({ where: { userId: user.id }, select: { amount: true }, orderBy: { amount: "asc" } })
     expect(amounts.map((row) => row.amount.toNumber())).toEqual([15.49, 20.15, 5600])
+  })
+
+  it("retries write conflicts and never reports an unrecorded charge as added", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-conflict@example.com` } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Food", type: "EXPENSE" } })
+    const pending = await database.pendingSyncTransaction.create({
+      data: { userId: user.id, merchant: "Conflict", amount: 5, currency: "USD", suggestedCategoryId: category.id },
+    })
+    const approve = () => approveSync(new Request("http://localhost", { method: "POST", body: "{}" }), { params: Promise.resolve({ id: pending.id }) })
+    const conflict = Object.assign(new Error("write conflict"), { code: "P2034" })
+    const transaction = vi.spyOn(db, "$transaction")
+
+    transaction.mockRejectedValue(conflict)
+    expect((await approve()).status).toBe(409)
+    expect(await database.transaction.count({ where: { userId: user.id } })).toBe(0)
+
+    transaction.mockRestore()
+    vi.spyOn(db, "$transaction").mockRejectedValueOnce(conflict)
+    const response = await approve()
+    expect(response.status).toBe(200)
+    expect((await response.json()).transaction.amount).toBe(5)
+    expect(await database.transaction.count({ where: { userId: user.id } })).toBe(1)
+    vi.restoreAllMocks()
   })
 })
