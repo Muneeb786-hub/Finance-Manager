@@ -78,6 +78,11 @@ describe('Bank & Card Transaction Alert Parser', () => {
     expect(detectMerchantAndCategory('DARAZ PK').category).toBe('Shopping');
   });
 
+  it('reads the currency from the charged amount', () => {
+    expect(parseBankAlert('Paid Rs. 5,600.00 at NETFLIX using card ending 4242').currency).toBe('PKR');
+    expect(parseBankAlert('Paid $15.49 at NETFLIX using card ending 4242').currency).toBe('USD');
+  });
+
   it('maps local supermarkets to Food', () => {
     expect(detectMerchantAndCategory('IMTIAZ SUPER MARKET').merchant).toBe('Imtiaz Supermarket');
     expect(detectMerchantAndCategory('CARREFOUR LHR').category).toBe('Food');

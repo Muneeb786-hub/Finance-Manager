@@ -29,6 +29,11 @@ describe('Settings & Profile Validation Schemas', () => {
     });
   });
 
+  it('accepts a currency-only profile update without filling in other fields', () => {
+    expect(ProfileSettingsSchema.parse({ preferredCurrency: 'PKR' })).toEqual({ preferredCurrency: 'PKR' });
+    expect(ProfileSettingsSchema.safeParse({}).success).toBe(false);
+  });
+
   describe('Change Password Schema', () => {
     it('validates password update with minimum 8 characters', () => {
       const valid = {

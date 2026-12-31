@@ -8,7 +8,7 @@ All protected routes require an active NextAuth session cookie (`next-auth.sessi
 - `POST /api/auth/register`: Create a new user account, hash passwords with 12 bcrypt rounds, and seed initial default categories and accounts.
 - `POST /api/auth/[...nextauth]`: NextAuth credential login and session verification handler.
 - `GET /api/auth/profile`: Fetch current authenticated user's profile metadata, base currency, and timezone.
-- `PATCH /api/auth/profile`: Update user display name, preferred currency, and timezone.
+- `PATCH /api/auth/profile`: Update any of display name, preferred currency, and timezone. Omitted fields are unchanged.
 - `POST /api/auth/change-password`: Verify current password and securely hash new password credentials.
 - `GET /api/auth/2fa/status`: Return whether TOTP is enabled and the number of unused recovery codes.
 - `POST /api/auth/2fa/setup`: Generate a temporary TOTP enrollment QR payload.
@@ -83,7 +83,7 @@ All protected routes require an active NextAuth session cookie (`next-auth.sessi
 ## Demo SMS Sync
 - `GET /api/bank-sync`: List pending simulated alerts by status.
 - `POST /api/bank-sync`: Create a fictional charge for review.
-- `POST /api/bank-sync/[id]/approve`: Atomically approve a charge, optionally creating a monthly recurring rule.
+- `POST /api/bank-sync/[id]/approve`: Atomically approve a charge, optionally creating a monthly recurring rule. A charge in another currency returns 409 until `amount` and `currency` are sent in the workspace currency.
 - `POST /api/bank-sync/[id]/dismiss`: Dismiss a pending charge.
 - `GET|POST /api/bank-sync/linked`: List or configure fictional SMS sources and a per-user webhook token.
 - `DELETE /api/bank-sync/linked/[id]`: Remove a fictional SMS source.

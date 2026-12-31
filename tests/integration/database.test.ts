@@ -18,6 +18,8 @@ import { PATCH as updateTransaction } from "@/app/api/transactions/[id]/route"
 import { POST as exportCsv } from "@/app/api/transactions/export/route"
 import { POST as importCsv } from "@/app/api/transactions/import/route"
 import { POST as completeOnboarding } from "@/app/api/onboarding/complete/route"
+import { PATCH as updateProfile } from "@/app/api/auth/profile/route"
+import { POST as createSync } from "@/app/api/bank-sync/route"
 
 const database = new PrismaClient()
 const runDatabaseTests = process.env.RUN_DATABASE_TESTS === "true"
@@ -96,7 +98,7 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
   it("approves a simulated charge exactly once under concurrency", async () => {
     authState.userId = firstUserId
     const pending = await database.pendingSyncTransaction.create({
-      data: { userId: firstUserId, merchant: "Demo Merchant", amount: "12.3400", suggestedCategoryId: firstCategoryId, accountId: firstAccountId },
+      data: { userId: firstUserId, merchant: "Demo Merchant", amount: "12.3400", currency: "USD", suggestedCategoryId: firstCategoryId, accountId: firstAccountId },
     })
     const request = () => new Request(`http://localhost/api/bank-sync/${pending.id}/approve`, {
       method: "POST",
@@ -110,7 +112,7 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     expect(await database.transaction.count({ where: { userId: firstUserId, description: "Demo Merchant" } })).toBe(1)
 
     const rejected = await database.pendingSyncTransaction.create({
-      data: { userId: firstUserId, merchant: "Ownership Check", amount: 5, suggestedCategoryId: firstCategoryId },
+      data: { userId: firstUserId, merchant: "Ownership Check", amount: 5, currency: "USD", suggestedCategoryId: firstCategoryId },
     })
     const rejectedResponse = await approveSync(new Request("http://localhost", {
       method: "POST",
@@ -237,5 +239,50 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
 
     expect((await submit({ seedDemoData: true })).status).toBe(200)
     expect((await state()).transactions).toBeGreaterThan(0)
+  })
+
+  it("saves a currency choice without changing the rest of the profile", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-currency@example.com`, name: "Keep Me", timezone: "Asia/Karachi" } })
+    authState.userId = user.id
+    const patch = (body: unknown) => updateProfile(new Request("http://localhost/api/auth/profile", { method: "PATCH", body: JSON.stringify(body) }))
+    expect((await patch({ preferredCurrency: "PKR" })).status).toBe(200)
+    expect((await patch({ preferredCurrency: "rupees" })).status).toBe(400)
+    expect((await patch({})).status).toBe(400)
+    expect(await database.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ preferredCurrency: "PKR", name: "Keep Me", timezone: "Asia/Karachi" })
+  })
+
+  it("never records a PKR charge as the same number of dollars", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-sync@example.com`, preferredCurrency: "USD" } })
+    authState.userId = user.id
+    await database.category.create({ data: { userId: user.id, name: "Subscriptions", type: "EXPENSE" } })
+    const receive = async (rawText: string) => {
+      const response = await createSync(new Request("http://localhost/api/bank-sync", { method: "POST", body: JSON.stringify({ rawText }) }))
+      expect(response.status).toBe(201)
+      return response.json()
+    }
+    const approve = (id: string, body: unknown) =>
+      approveSync(new Request("http://localhost", { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) })
+    const rupeeAlert = "Paid Rs. 5,600.00 at NETFLIX using Meezan Visa Debit Card ending 4242 on 06-09-2026."
+
+    const charge = await receive(rupeeAlert)
+    expect(charge.currency).toBe("PKR")
+    for (const body of [{}, { isRecurring: true }, { amount: 5600 }, { currency: "USD" }, { amount: 5600, currency: "PKR" }]) {
+      const response = await approve(charge.id, body)
+      expect(response.status).toBe(409)
+      expect((await response.json()).code).toBe("CURRENCY_MISMATCH")
+    }
+    expect(await database.transaction.count({ where: { userId: user.id } })).toBe(0)
+    expect(await database.recurringTransaction.count({ where: { userId: user.id } })).toBe(0)
+    expect((await database.pendingSyncTransaction.findUniqueOrThrow({ where: { id: charge.id } })).status).toBe("PENDING")
+
+    expect((await approve(charge.id, { amount: 20.15, currency: "USD" })).status).toBe(200)
+    const dollarCharge = await receive("Paid $15.49 at SPOTIFY using Visa Card ending 4242 on 06-09-2026.")
+    expect(dollarCharge.currency).toBe("USD")
+    expect((await approve(dollarCharge.id, {})).status).toBe(200)
+
+    await database.user.update({ where: { id: user.id }, data: { preferredCurrency: "PKR" } })
+    expect((await approve((await receive(rupeeAlert)).id, {})).status).toBe(200)
+    const amounts = await database.transaction.findMany({ where: { userId: user.id }, select: { amount: true }, orderBy: { amount: "asc" } })
+    expect(amounts.map((row) => row.amount.toNumber())).toEqual([15.49, 20.15, 5600])
   })
 })

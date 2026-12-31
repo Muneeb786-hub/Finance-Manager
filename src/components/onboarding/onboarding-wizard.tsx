@@ -25,6 +25,7 @@ import {
   Database,
   Rocket,
 } from "lucide-react"
+import { SUPPORTED_CURRENCIES, useCurrency } from "@/lib/currency-context"
 
 interface OnboardingWizardProps {
   isOpen: boolean
@@ -47,6 +48,7 @@ export function OnboardingWizard({
   // Form states
   const [name, setName] = useState(initialName)
   const [currency, setCurrency] = useState(initialCurrency)
+  const { currency: savedCurrency, applyCurrency } = useCurrency()
   const [timezone, setTimezone] = useState("UTC")
   const [initialBalance, setInitialBalance] = useState("1000")
   const [budgetCategoryId, setBudgetCategoryId] = useState("")
@@ -59,6 +61,10 @@ export function OnboardingWizard({
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (isOpen) setCurrency(savedCurrency)
+  }, [isOpen, savedCurrency])
 
   useEffect(() => {
     if (isOpen) {
@@ -96,6 +102,7 @@ export function OnboardingWizard({
       })
 
       if (res.ok) {
+        applyCurrency(currency)
         onComplete()
         onClose()
       } else {
@@ -192,14 +199,9 @@ export function OnboardingWizard({
                       <SelectValue placeholder="Select currency" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="USD">USD ($) - US Dollar</SelectItem>
-                      <SelectItem value="EUR">EUR (€) - Euro</SelectItem>
-                      <SelectItem value="GBP">GBP (£) - British Pound</SelectItem>
-                      <SelectItem value="CAD">CAD ($) - Canadian Dollar</SelectItem>
-                      <SelectItem value="AUD">AUD ($) - Australian Dollar</SelectItem>
-                      <SelectItem value="JPY">JPY (¥) - Japanese Yen</SelectItem>
-                      <SelectItem value="PKR">PKR (Rs) - Pakistani Rupee</SelectItem>
-                      <SelectItem value="INR">INR (₹) - Indian Rupee</SelectItem>
+                      {SUPPORTED_CURRENCIES.map((option) => (
+                        <SelectItem key={option.code} value={option.code}>{option.code} ({option.symbol}) - {option.name}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

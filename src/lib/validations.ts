@@ -64,9 +64,11 @@ export const RecurringTransactionSchema = z.object({
 })
 
 export const ProfileSettingsSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  preferredCurrency: z.string().default("USD"),
-  timezone: z.string().refine(isValidTimeZone, "Invalid IANA timezone").default("UTC"),
+  name: z.string().min(2, "Name must be at least 2 characters").optional(),
+  preferredCurrency: z.string().regex(/^[A-Z]{3}$/, "Invalid currency code").optional(),
+  timezone: z.string().refine(isValidTimeZone, "Invalid IANA timezone").optional(),
+}).refine((value) => Object.values(value).some((field) => field !== undefined), {
+  message: "Provide at least one profile field to update",
 })
 
 export const NotificationSchema = z.object({

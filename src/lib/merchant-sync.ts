@@ -118,6 +118,7 @@ export function parseBankAlert(text: string): ParsedBankAlert {
     normalized.match(/([\d]+(?:\.\d{1,2})?)\s*(?:rs|pkr)/i)
 
   const amount = amountMatch ? parseFloat(amountMatch[1]) : 0
+  const currency = amountMatch?.[0].startsWith("$") ? "USD" : "PKR"
 
   // Extract identifier (phone number e.g. 03001234567 or card last 4 e.g. ending in 4242)
   let extractedIdentifier: string | undefined
@@ -149,7 +150,7 @@ export function parseBankAlert(text: string): ParsedBankAlert {
   return {
     amount,
     merchant,
-    currency: "PKR",
+    currency,
     channel,
     suggestedCategoryName: category,
     extractedIdentifier,

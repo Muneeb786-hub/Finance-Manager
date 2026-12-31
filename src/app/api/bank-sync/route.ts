@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { parseBankAlert, detectMerchantAndCategory } from "@/lib/merchant-sync"
+import { formatCurrency } from "@/lib/utils"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 
@@ -79,7 +80,10 @@ export async function POST(req: Request) {
     // If rawText provided (e.g. from SMS alert paste), parse it automatically
     if (rawText) {
       const parsed = parseBankAlert(rawText)
-      if (parsed.amount > 0) amount = parsed.amount
+      if (parsed.amount > 0) {
+        amount = parsed.amount
+        currency = parsed.currency
+      }
       if (parsed.merchant) merchant = parsed.merchant
       if (parsed.channel) channel = parsed.channel
       if (parsed.suggestedCategoryName) suggestedCategoryName = parsed.suggestedCategoryName
@@ -170,8 +174,8 @@ export async function POST(req: Request) {
       data: {
         userId,
         type: "TRANSACTION_ALERT",
-        title: `New ${formattedChannel} Charge: Rs. ${amount.toLocaleString()}`,
-        message: `${merchant} charged Rs. ${amount.toLocaleString()} on your ${formattedChannel}. Add this to your expenses?`,
+        title: `New ${formattedChannel} Charge: ${formatCurrency(amount, currency)}`,
+        message: `${merchant} charged ${formatCurrency(amount, currency)} on your ${formattedChannel}. Add this to your expenses?`,
         isRead: false,
       },
     })

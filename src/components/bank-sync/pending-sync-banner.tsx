@@ -14,6 +14,8 @@ import {
   Pencil,
 } from "lucide-react"
 import { toast } from "sonner"
+import { useCurrency } from "@/lib/currency-context"
+import { formatCurrency } from "@/lib/utils"
 
 export interface PendingSyncItem {
   id: string
@@ -39,6 +41,7 @@ interface PendingSyncBannerProps {
 }
 
 export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerProps) {
+  const { currency: ledgerCurrency } = useCurrency()
   const [items, setItems] = React.useState<PendingSyncItem[]>([])
   const [categories, setCategories] = React.useState<{ id: string; name: string }[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
@@ -90,7 +93,8 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
   const startEditing = (item: PendingSyncItem) => {
     setEditingId(item.id)
     setEditMerchant(item.merchant)
-    setEditAmount(item.amount.toString())
+    // An amount in another currency has to be entered again, not carried over.
+    setEditAmount(item.currency === ledgerCurrency ? item.amount.toString() : "")
     setEditCategoryId(item.suggestedCategoryId || (categories[0]?.id || ""))
   }
 
@@ -102,15 +106,28 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
   }
 
   const handleApprove = async (item: PendingSyncItem) => {
+    const needsConversion = item.currency !== ledgerCurrency
+    if (needsConversion && editingId !== item.id) {
+      startEditing(item)
+      return
+    }
+    if (needsConversion && !(parseFloat(editAmount) > 0)) {
+      toast.error(`Enter the amount in ${ledgerCurrency}`)
+      return
+    }
+
     setProcessingId(item.id)
     try {
       const isRecurring = !!repeatMonthlyMap[item.id]
       const isCurrentlyEditing = editingId === item.id
 
-      const payload: { isRecurring: boolean; merchant?: string; amount?: number; categoryId?: string } = { isRecurring }
+      const payload: { isRecurring: boolean; merchant?: string; amount?: number; currency?: string; categoryId?: string } = { isRecurring }
       if (isCurrentlyEditing) {
         if (editMerchant.trim()) payload.merchant = editMerchant.trim()
-        if (editAmount && parseFloat(editAmount) > 0) payload.amount = parseFloat(editAmount)
+        if (editAmount && parseFloat(editAmount) > 0) {
+          payload.amount = parseFloat(editAmount)
+          payload.currency = ledgerCurrency
+        }
         if (editCategoryId) payload.categoryId = editCategoryId
       }
 
@@ -126,12 +143,12 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
       }
 
       const displayMerchant = isCurrentlyEditing ? editMerchant : item.merchant
-      const displayAmount = isCurrentlyEditing ? parseFloat(editAmount) : item.amount
+      const displayAmount = formatCurrency(payload.amount ?? item.amount, ledgerCurrency)
 
       toast.success(
         isRecurring
-          ? `Added Rs. ${displayAmount.toLocaleString()} for ${displayMerchant} & scheduled monthly!`
-          : `Recorded Rs. ${displayAmount.toLocaleString()} for ${displayMerchant} in expenses!`
+          ? `Added ${displayAmount} for ${displayMerchant} & scheduled monthly!`
+          : `Recorded ${displayAmount} for ${displayMerchant} in expenses!`
       )
 
       setItems((prev) => prev.filter((i) => i.id !== item.id))
@@ -242,8 +259,9 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
                         />
                       </div>
                       <div>
-                        <span className="text-[10px] text-muted-foreground font-medium">Amount (Rs.)</span>
+                        <span className="text-[10px] text-muted-foreground font-medium">Amount ({ledgerCurrency})</span>
                         <Input
+                          aria-label={`Amount in ${ledgerCurrency}`}
                           type="number"
                           value={editAmount}
                           onChange={(e) => setEditAmount(e.target.value)}
@@ -270,7 +288,7 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
                     /* Normal View Mode */
                     <>
                       <p className="text-sm font-bold text-foreground">
-                        Rs. {item.amount.toLocaleString()} at{" "}
+                        {formatCurrency(item.amount, item.currency)} at{" "}
                         <span className="text-primary underline decoration-primary/30 underline-offset-2">
                           {item.merchant}
                         </span>
@@ -296,6 +314,12 @@ export function PendingSyncBanner({ onTransactionApproved }: PendingSyncBannerPr
                         )}
                       </div>
                     </>
+                  )}
+
+                  {item.currency !== ledgerCurrency && (
+                    <p className="text-xs text-muted-foreground">
+                      Charged {formatCurrency(item.amount, item.currency)} in {item.currency}. Enter what it cost in {ledgerCurrency} to add it.
+                    </p>
                   )}
 
                   {/* Repeat monthly checkbox */}

@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { User, Lock, Check, AlertCircle, Eye, EyeOff } from "lucide-react"
+import { SUPPORTED_CURRENCIES, useCurrency } from "@/lib/currency-context"
 import { TwoFactorSettingsCard } from "./two-factor-settings-card"
 
 interface ProfileSettingsTabProps {
@@ -23,6 +24,7 @@ interface ProfileSettingsTabProps {
 export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTabProps) {
   const [name, setName] = useState(user.name || "")
   const [currency, setCurrency] = useState(user.preferredCurrency || "USD")
+  const { applyCurrency } = useCurrency()
   const [timezone, setTimezone] = useState(user.timezone || "UTC")
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const [profileMsg, setProfileMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
@@ -37,6 +39,13 @@ export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTa
   const [isChangingPassword, setIsChangingPassword] = useState(false)
   const [passwordMsg, setPasswordMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
 
+  // Follow the navbar switcher so that saving this form does not restore the old currency.
+  useEffect(() => {
+    const handleCurrencyChange = (event: Event) => setCurrency((event as CustomEvent<string>).detail)
+    window.addEventListener("currency-change", handleCurrencyChange)
+    return () => window.removeEventListener("currency-change", handleCurrencyChange)
+  }, [])
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSavingProfile(true)
@@ -50,6 +59,7 @@ export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTa
       })
 
       if (res.ok) {
+        applyCurrency(currency)
         setProfileMsg({ type: "success", text: "Profile preferences updated successfully!" })
         onProfileUpdated()
         setTimeout(() => setProfileMsg(null), 4000)
@@ -160,14 +170,9 @@ export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTa
                     <SelectValue placeholder="Select currency" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="USD">USD ($) - US Dollar</SelectItem>
-                    <SelectItem value="EUR">EUR (€) - Euro</SelectItem>
-                    <SelectItem value="GBP">GBP (£) - British Pound</SelectItem>
-                    <SelectItem value="CAD">CAD ($) - Canadian Dollar</SelectItem>
-                    <SelectItem value="AUD">AUD ($) - Australian Dollar</SelectItem>
-                    <SelectItem value="JPY">JPY (¥) - Japanese Yen</SelectItem>
-                    <SelectItem value="PKR">PKR (Rs) - Pakistani Rupee</SelectItem>
-                    <SelectItem value="INR">INR (₹) - Indian Rupee</SelectItem>
+                    {SUPPORTED_CURRENCIES.map((option) => (
+                      <SelectItem key={option.code} value={option.code}>{option.code} ({option.symbol}) - {option.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

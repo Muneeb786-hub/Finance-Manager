@@ -1,17 +1,9 @@
 import { expect, test } from "@playwright/test"
 import { generateSync } from "otplib"
+import { registerAccount } from "./helpers"
 
 test("portfolio finance journey", async ({ page }) => {
-  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`
-  const email = `portfolio-${suffix}@example.com`
-  const password = "PortfolioPass123!"
-
-  await page.goto("/register")
-  await page.getByLabel("Full Name").fill("Portfolio Reviewer")
-  await page.getByLabel("Email").fill(email)
-  await page.locator("#password").fill(password)
-  await page.getByRole("button", { name: "Get Started" }).click()
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 })
+  await registerAccount(page, "portfolio")
 
   const categoriesResponse = await page.request.get("/api/categories")
   expect(categoriesResponse.ok()).toBeTruthy()
@@ -43,7 +35,7 @@ test("portfolio finance journey", async ({ page }) => {
   expect(syncResponse.status()).toBe(201)
   const pending = await syncResponse.json()
   const approvalResponse = await page.request.post(`/api/bank-sync/${pending.id}/approve`, {
-    data: { categoryId: expenseCategory.id },
+    data: { categoryId: expenseCategory.id, amount: 0.05, currency: "USD" },
   })
   expect(approvalResponse.ok()).toBeTruthy()
 

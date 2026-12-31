@@ -7,6 +7,7 @@ import { logError, requestId } from "@/lib/logger"
 
 const ApprovalSchema = z.object({
   amount: z.coerce.number().finite().positive().optional(),
+  currency: z.string().trim().toUpperCase().length(3).optional(),
   merchant: z.string().trim().min(1).max(200).optional(),
   categoryId: z.string().min(1).optional(),
   accountId: z.string().min(1).nullable().optional(),
@@ -43,6 +44,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     if (pending.status !== "PENDING") {
       return NextResponse.json({ message: "Transaction already processed" }, { status: 409 })
+    }
+
+    // The ledger has a single currency and there is no exchange-rate source, so a charge in
+    // another currency needs an amount that the user has stated in the ledger currency.
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { preferredCurrency: true } })
+    const ledgerCurrency = profile?.preferredCurrency || "USD"
+    const amountCurrency = parsed.data.currency ?? pending.currency
+    const isConverted = parsed.data.amount !== undefined && parsed.data.currency === ledgerCurrency
+    if (amountCurrency !== ledgerCurrency || (pending.currency !== ledgerCurrency && !isConverted)) {
+      return NextResponse.json(
+        {
+          message: `This charge is in ${pending.currency}, but your workspace uses ${ledgerCurrency}. Enter the amount in ${ledgerCurrency} to add it.`,
+          code: "CURRENCY_MISMATCH",
+          chargeCurrency: pending.currency,
+          ledgerCurrency,
+        },
+        { status: 409 }
+      )
     }
 
     const finalAmount = parsed.data.amount ?? pending.amount.toNumber()

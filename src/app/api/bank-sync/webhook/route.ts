@@ -5,6 +5,7 @@ import crypto from "crypto"
 import { checkRateLimit, configuredLimit, getClientAddress, rateLimitResponse } from "@/lib/rate-limit"
 import { Prisma } from "@prisma/client"
 import { logError, requestId } from "@/lib/logger"
+import { formatCurrency } from "@/lib/utils"
 import { z } from "zod"
 
 const WebhookPayloadSchema = z.object({
@@ -214,7 +215,7 @@ export async function POST(req: Request) {
           data: {
             userId: user.id,
             title: `💳 ${formattedChannel} Charge: ${parsed.merchant}`,
-            message: `A charge of Rs. ${parsed.amount.toLocaleString()} was detected from ${formattedChannel}. Click to review and add to expenses.`,
+            message: `A charge of ${formatCurrency(parsed.amount, parsed.currency)} was detected from ${formattedChannel}. Click to review and add to expenses.`,
             type: "WARNING",
             isRead: false,
           },
