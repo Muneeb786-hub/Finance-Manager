@@ -5,7 +5,13 @@ import { db } from "@/lib/db"
 import { Prisma } from "@prisma/client"
 import { z } from "zod"
 
-const ExportFiltersSchema = z.object({
+// The filter form sends an empty string for every filter that is not set.
+const withoutBlankFilters = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, filter]) => filter !== ""))
+    : value
+
+const ExportFiltersSchema = z.preprocess(withoutBlankFilters, z.object({
   type: z.enum(["INCOME", "EXPENSE"]).optional(),
   categoryId: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
@@ -16,7 +22,7 @@ const ExportFiltersSchema = z.object({
   minAmount: z.coerce.number().finite().min(0).optional(),
   maxAmount: z.coerce.number().finite().min(0).optional(),
   search: z.string().max(200).optional(),
-})
+}))
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions)
@@ -77,7 +83,7 @@ export async function POST(req: Request) {
     })
 
     // Build CSV content
-    const headers = ["ID", "Date", "Type", "Category", "Description", "Account", "Payment Method", "Tags", "Amount"]
+    const headers = ["ID", "Date", "Time (UTC)", "Type", "Category", "Description", "Account", "Payment Method", "Tags", "Amount"]
     const rows = transactions.map((t) => {
       const escape = (val: string | number | null | undefined) => {
         if (val === null || val === undefined) return '""'
@@ -87,14 +93,15 @@ export async function POST(req: Request) {
 
       return [
         escape(t.id),
-        escape(t.date.toISOString().split("T")[0]),
+        escape(t.date.toISOString().slice(0, 10)),
+        escape(t.date.toISOString().slice(11, 19)),
         escape(t.type),
         escape(t.category?.name || "Uncategorized"),
         escape(t.description),
-        escape(t.account?.name || "N/A"),
+        escape(t.account?.name),
         escape(t.paymentMethod || "OTHER"),
         escape(t.tags.join("; ")),
-        escape(t.amount.toFixed(2)),
+        escape(t.amount.toFixed(Math.max(2, t.amount.decimalPlaces()))),
       ].join(",")
     })
 

@@ -15,6 +15,8 @@ import { GET as exportData, DELETE as wipeData } from "@/app/api/account-data/ro
 import { POST as createBudget } from "@/app/api/budgets/route"
 import { POST as createRecurring } from "@/app/api/recurring-transactions/route"
 import { PATCH as updateTransaction } from "@/app/api/transactions/[id]/route"
+import { POST as exportCsv } from "@/app/api/transactions/export/route"
+import { POST as importCsv } from "@/app/api/transactions/import/route"
 
 const database = new PrismaClient()
 const runDatabaseTests = process.env.RUN_DATABASE_TESTS === "true"
@@ -155,5 +157,43 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     expect(await database.asset.count({ where: { userId: firstUserId } })).toBe(0)
     expect(await database.pendingSyncTransaction.count({ where: { userId: firstUserId } })).toBe(0)
     expect(await database.linkedAccountSync.count({ where: { userId: firstUserId } })).toBe(0)
+  })
+
+  it("exports with blank filters and re-imports the same transactions", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-csv@example.com`, name: "CSV" } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Food", type: "EXPENSE" } })
+    const account = await database.account.create({ data: { userId: user.id, name: "Cash", type: "CASH" } })
+    const shared = { userId: user.id, categoryId: category.id, type: "EXPENSE" as const, date: new Date("2026-09-14T18:45:10.000Z") }
+    await database.transaction.createMany({
+      data: [
+        { ...shared, amount: "42.1255", description: 'Lunch, "special"\nsecond line', accountId: account.id, paymentMethod: "CARD", tags: ["work", "team"] },
+        { ...shared, amount: "3.5000", description: "Coffee" },
+        { ...shared, amount: "3.5000", description: "Coffee" },
+      ],
+    })
+    const fields = { amount: true, date: true, description: true, accountId: true, categoryId: true, paymentMethod: true, tags: true, type: true } as const
+    const ledger = () => database.transaction.findMany({ where: { userId: user.id }, select: fields, orderBy: [{ description: "asc" }] })
+    const original = await ledger()
+
+    const exported = await exportCsv(new Request("http://localhost/api/transactions/export", {
+      method: "POST",
+      body: JSON.stringify({ search: "", type: "", categoryId: "", paymentMethod: "", startDate: "", endDate: "", minAmount: "", maxAmount: "", sortBy: "date", sortOrder: "desc" }),
+    }))
+    expect(exported.status).toBe(200)
+    const csv = await exported.text()
+    const submit = async (confirm: boolean) => {
+      const response = await importCsv(new Request("http://localhost/api/transactions/import", { method: "POST", body: JSON.stringify({ csv, confirm }) }))
+      expect(response.status).toBe(200)
+      return response.json()
+    }
+
+    expect((await submit(false)).counts).toEqual({ total: 3, ready: 0, invalid: 0, duplicates: 3 })
+
+    await database.transaction.deleteMany({ where: { userId: user.id } })
+    expect((await submit(true)).imported).toBe(3)
+    expect(await ledger()).toEqual(original)
+    expect((await submit(true)).imported).toBe(0)
+    expect(await database.transaction.count({ where: { userId: user.id } })).toBe(3)
   })
 })

@@ -31,7 +31,7 @@ All protected routes require an active NextAuth session cookie (`next-auth.sessi
 - `PATCH /api/transactions/[id]`: Update transaction details.
 - `DELETE /api/transactions/[id]`: Delete an individual transaction.
 - `POST /api/transactions/bulk`: Batch delete transactions with atomic verification.
-- `POST /api/transactions/export`: Filter-aware CSV export of transactions for spreadsheets.
+- `POST /api/transactions/export`: Filter-aware CSV export of transactions. Blank filters are ignored, and the file can be imported again.
 - `POST /api/transactions/import`: Preview or confirm a validated CSV import with duplicate detection (maximum 500 rows).
 
 ## Assets and Net Worth

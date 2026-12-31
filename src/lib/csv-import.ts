@@ -2,14 +2,22 @@ import crypto from "crypto"
 
 export type CsvRow = Record<string, string>
 
-function parseLine(line: string): string[] {
-  const cells: string[] = []
+function parseRecords(csv: string): string[][] {
+  const records: string[][] = []
+  let cells: string[] = []
   let value = ""
   let quoted = false
-  for (let index = 0; index < line.length; index++) {
-    const character = line[index]
+  const endRecord = () => {
+    cells.push(value.trim())
+    if (cells.some(Boolean)) records.push(cells)
+    cells = []
+    value = ""
+  }
+
+  for (let index = 0; index < csv.length; index++) {
+    const character = csv[index]
     if (character === '"') {
-      if (quoted && line[index + 1] === '"') {
+      if (quoted && csv[index + 1] === '"') {
         value += '"'
         index++
       } else {
@@ -18,22 +26,36 @@ function parseLine(line: string): string[] {
     } else if (character === "," && !quoted) {
       cells.push(value.trim())
       value = ""
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      endRecord()
     } else {
       value += character
     }
   }
-  cells.push(value.trim())
-  return cells
+  endRecord()
+  return records
+}
+
+// "Payment Method", "paymentMethod" and "payment_method" all name the same column.
+function normalizeHeader(header: string): string {
+  return header.toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
 export function parseCsv(csv: string): CsvRow[] {
-  const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim())
-  if (lines.length < 2) return []
-  const headers = parseLine(lines[0]).map((header) => header.trim().toLowerCase())
-  return lines.slice(1).map((line) => {
-    const values = parseLine(line)
-    return Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]))
-  })
+  const [headerRecord, ...records] = parseRecords(csv.replace(/^\uFEFF/, ""))
+  if (!headerRecord) return []
+  const headers = headerRecord.map(normalizeHeader)
+  return records.map((values) =>
+    Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]))
+  )
+}
+
+/** Combine a CSV date with the optional UTC time column written by the exporter. */
+export function parseCsvDate(date: string, time?: string): Date {
+  if (time && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return new Date(`${date}T${time.padStart(8, "0")}Z`)
+  }
+  return new Date(date)
 }
 
 export function importFingerprint(userId: string, row: {
@@ -43,7 +65,7 @@ export function importFingerprint(userId: string, row: {
   description: string
   categoryId: string
   accountId?: string | null
-}) {
+}, repeatedSourceId?: string) {
   return crypto.createHash("sha256").update([
     userId,
     row.type,
@@ -52,5 +74,6 @@ export function importFingerprint(userId: string, row: {
     row.description.trim().toLowerCase(),
     row.categoryId,
     row.accountId || "",
+    ...(repeatedSourceId ? [repeatedSourceId] : []),
   ].join("|")).digest("hex")
 }

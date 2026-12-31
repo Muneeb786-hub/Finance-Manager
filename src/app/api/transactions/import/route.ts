@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth"
 import { z } from "zod"
 import { db } from "@/lib/db"
 import { authOptions } from "@/lib/auth"
-import { importFingerprint, parseCsv } from "@/lib/csv-import"
+import { importFingerprint, parseCsv, parseCsvDate } from "@/lib/csv-import"
 
 const ImportRequestSchema = z.object({
   csv: z.string().min(1).max(1_000_000),
@@ -11,14 +11,19 @@ const ImportRequestSchema = z.object({
 })
 
 const RowSchema = z.object({
+  id: z.string().trim().optional(),
   type: z.string().transform((value) => value.toUpperCase()).pipe(z.enum(["INCOME", "EXPENSE"])),
   amount: z.coerce.number().finite().positive(),
-  date: z.string().refine((value) => !Number.isNaN(new Date(value).getTime()), "Invalid date"),
+  date: z.string(),
+  timeutc: z.string().trim().optional(),
   category: z.string().trim().min(1),
-  description: z.string().trim().min(1).max(300),
+  description: z.string().trim().min(1),
   account: z.string().trim().optional(),
   paymentmethod: z.string().trim().optional(),
   tags: z.string().optional(),
+}).refine((row) => !Number.isNaN(parseCsvDate(row.date, row.timeutc).getTime()), {
+  message: "Invalid date",
+  path: ["date"],
 })
 
 export async function POST(request: Request) {
@@ -41,41 +46,60 @@ export async function POST(request: Request) {
     const parsed = RowSchema.safeParse(raw)
     if (!parsed.success) return { row: index + 2, status: "INVALID" as const, errors: parsed.error.issues.map((issue) => issue.message), raw }
     const category = categories.find((candidate) => candidate.type === parsed.data.type && candidate.name.toLowerCase() === parsed.data.category.toLowerCase())
-    const account = parsed.data.account
-      ? accounts.find((candidate) => candidate.name.toLowerCase() === parsed.data.account?.toLowerCase())
+    // Exports made before accounts could be blank used "N/A" for unassigned rows.
+    const accountName = parsed.data.account?.toLowerCase()
+    const account = accountName
+      ? accounts.find((candidate) => candidate.name.toLowerCase() === accountName)
       : undefined
     const errors = [
       !category ? `Unknown ${parsed.data.type.toLowerCase()} category: ${parsed.data.category}` : null,
-      parsed.data.account && !account ? `Unknown account: ${parsed.data.account}` : null,
+      accountName && accountName !== "n/a" && !account ? `Unknown account: ${parsed.data.account}` : null,
     ].filter((value): value is string => Boolean(value))
     if (errors.length || !category) return { row: index + 2, status: "INVALID" as const, errors, raw }
     const transaction = {
       userId,
       type: parsed.data.type,
       amount: parsed.data.amount,
-      date: new Date(parsed.data.date),
+      date: parseCsvDate(parsed.data.date, parsed.data.timeutc),
       categoryId: category.id,
       accountId: account?.id || null,
       description: parsed.data.description,
       paymentMethod: parsed.data.paymentmethod || "OTHER",
       tags: parsed.data.tags ? parsed.data.tags.split(/[;|]/).map((tag) => tag.trim()).filter(Boolean) : [],
     }
-    return { row: index + 2, status: "READY" as const, errors: [], raw, transaction, fingerprint: importFingerprint(userId, transaction) }
+    return { row: index + 2, status: "READY" as const, errors: [], raw, transaction, sourceId: parsed.data.id, fingerprint: importFingerprint(userId, transaction) }
   })
 
-  const fingerprints = prepared.flatMap((row) => row.status === "READY" ? [row.fingerprint] : [])
-  const existing = new Set((await db.transaction.findMany({
-    where: { userId, importFingerprint: { in: fingerprints } },
-    select: { importFingerprint: true },
-  })).flatMap((row) => row.importFingerprint ? [row.importFingerprint] : []))
-  const seen = new Set<string>()
+  const readyRows = prepared.flatMap((row) => row.status === "READY" ? [row] : [])
+  const sourceIds = readyRows.flatMap((row) => row.sourceId ? [row.sourceId] : [])
+  const fingerprints = readyRows.flatMap((row) => [
+    row.fingerprint,
+    ...(row.sourceId ? [importFingerprint(userId, row.transaction, row.sourceId)] : []),
+  ])
+  const existing = await db.transaction.findMany({
+    where: { userId, OR: [{ importFingerprint: { in: fingerprints } }, { id: { in: sourceIds } }] },
+    select: { id: true, importFingerprint: true },
+  })
+  const existingIds = new Set(existing.map((row) => row.id))
+  const existingFingerprints = new Set(existing.flatMap((row) => row.importFingerprint ? [row.importFingerprint] : []))
+  const seenIds = new Set<string>()
+  const seenFingerprints = new Set<string>()
   const preview = prepared.map((row) => {
     if (row.status !== "READY") return row
-    if (existing.has(row.fingerprint) || seen.has(row.fingerprint)) {
+    const { sourceId } = row
+    if ((sourceId && (existingIds.has(sourceId) || seenIds.has(sourceId))) || existingFingerprints.has(row.fingerprint)) {
       return { ...row, status: "DUPLICATE" as const }
     }
-    seen.add(row.fingerprint)
-    return row
+    // Two exported transactions can match in every field, so their IDs tell them apart.
+    const fingerprint = sourceId && seenFingerprints.has(row.fingerprint)
+      ? importFingerprint(userId, row.transaction, sourceId)
+      : row.fingerprint
+    if (existingFingerprints.has(fingerprint) || seenFingerprints.has(fingerprint)) {
+      return { ...row, status: "DUPLICATE" as const }
+    }
+    if (sourceId) seenIds.add(sourceId)
+    seenFingerprints.add(fingerprint)
+    return { ...row, fingerprint }
   })
   const counts = {
     total: preview.length,
