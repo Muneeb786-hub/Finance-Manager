@@ -4,7 +4,7 @@ import { registerAccount } from "./helpers"
 test("currency choice is saved and PKR charges need a converted amount", async ({ page }) => {
   await registerAccount(page, "currency")
   const switcher = page.getByTitle("Switch currency")
-  const savedCurrency = async () => (await (await page.request.get("/api/auth/profile")).json()).preferredCurrency
+  const savedCurrency = async () => (await (await page.request.get("/api/auth/profile", { maxRetries: 3 })).json()).preferredCurrency
 
   await expect(switcher).toContainText("USD")
   await page.request.post("/api/bank-sync", {
@@ -17,9 +17,11 @@ test("currency choice is saved and PKR charges need a converted amount", async (
   await page.getByRole("button", { name: "Save & Add" }).click()
   await expect(page.getByText("Enter the amount in USD", { exact: true })).toBeVisible()
   await amount.fill("20.15")
+  const approval = page.waitForResponse((response) => response.url().endsWith("/approve"))
   await page.getByRole("button", { name: "Save & Add" }).click()
+  expect((await approval).status()).toBe(200)
   await expect(page.getByText(/Recorded \$20\.15 for Netflix/)).toBeVisible()
-  const { transactions } = await (await page.request.get("/api/transactions")).json()
+  const { transactions } = await (await page.request.get("/api/transactions", { maxRetries: 3 })).json()
   expect(transactions.map((row: { amount: number }) => row.amount)).toEqual([20.15])
 
   await switcher.click()

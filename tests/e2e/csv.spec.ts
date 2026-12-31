@@ -24,7 +24,7 @@ test("exports with default filters and imports the same file", async ({ page }) 
   await page.getByRole("button", { name: "Confirm 1 rows" }).click()
   await expect(page.getByText("Imported 1 transactions")).toBeVisible()
 
-  const { transactions } = await (await page.request.get("/api/transactions")).json()
+  const { transactions } = await (await page.request.get("/api/transactions", { maxRetries: 3 })).json()
   expect(transactions).toHaveLength(1)
   expect(transactions[0]).toMatchObject({ amount: 42.125, date: "2026-09-14T18:45:10.000Z", description: "Lunch, with team", paymentMethod: "CARD" })
 })
