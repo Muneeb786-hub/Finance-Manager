@@ -17,6 +17,7 @@ import { POST as createRecurring } from "@/app/api/recurring-transactions/route"
 import { PATCH as updateTransaction } from "@/app/api/transactions/[id]/route"
 import { POST as exportCsv } from "@/app/api/transactions/export/route"
 import { POST as importCsv } from "@/app/api/transactions/import/route"
+import { POST as completeOnboarding } from "@/app/api/onboarding/complete/route"
 
 const database = new PrismaClient()
 const runDatabaseTests = process.env.RUN_DATABASE_TESTS === "true"
@@ -195,5 +196,46 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     expect(await ledger()).toEqual(original)
     expect((await submit(true)).imported).toBe(0)
     expect(await database.transaction.count({ where: { userId: user.id } })).toBe(3)
+  })
+
+  it("rejects foreign onboarding categories and rolls back a failed setup", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-setup@example.com`, name: "Before" } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Food", type: "EXPENSE" } })
+    await database.account.create({ data: { userId: user.id, name: "Cash", type: "CASH", openingBalance: 5 } })
+    const setup = {
+      name: "After", preferredCurrency: "PKR", timezone: "Asia/Karachi", initialBalance: 900,
+      budgetCategoryId: category.id, budgetAmount: 100, goalTitle: "Reserve", goalTargetAmount: 3000,
+    }
+    const submit = (changes: Partial<typeof setup> & { seedDemoData?: boolean } = {}) =>
+      completeOnboarding(new Request("http://localhost/api/onboarding/complete", { method: "POST", body: JSON.stringify({ ...setup, ...changes }) }))
+    const state = async () => ({
+      user: await database.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true, preferredCurrency: true, timezone: true, onboardingComplete: true } }),
+      accounts: await database.account.findMany({ where: { userId: user.id } }),
+      categories: await database.category.count({ where: { userId: user.id } }),
+      transactions: await database.transaction.count({ where: { userId: user.id } }),
+      budgets: await database.budget.count({ where: { userId: user.id } }),
+      goals: await database.savingsGoal.count({ where: { userId: user.id } }),
+      notifications: await database.notification.count({ where: { userId: user.id } }),
+    })
+    const before = await state()
+
+    expect((await submit({ budgetCategoryId: secondCategoryId })).status).toBe(400)
+    expect(await state()).toEqual(before)
+    expect((await submit({ budgetCategoryId: secondCategoryId, seedDemoData: true })).status).toBe(400)
+    expect(await state()).toEqual(before)
+
+    // The goal is written after the profile, account and budget, and this target overflows its column.
+    expect((await submit({ goalTargetAmount: 1e18 })).status).toBe(500)
+    expect(await state()).toEqual(before)
+
+    expect((await submit()).status).toBe(200)
+    const after = await state()
+    expect(after.user).toEqual({ name: "After", preferredCurrency: "PKR", timezone: "Asia/Karachi", onboardingComplete: true })
+    expect(after.accounts[0].openingBalance.toNumber()).toBe(900)
+    expect(after).toMatchObject({ budgets: 1, goals: 1, notifications: 1 })
+
+    expect((await submit({ seedDemoData: true })).status).toBe(200)
+    expect((await state()).transactions).toBeGreaterThan(0)
   })
 })

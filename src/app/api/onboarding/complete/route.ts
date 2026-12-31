@@ -32,90 +32,86 @@ export async function POST(request: Request) {
       seedDemoData,
     } = validated.data
 
-    // Update user profile
-    await db.user.update({
-      where: { id: userId },
-      data: {
-        name,
-        preferredCurrency,
-        timezone,
-        onboardingComplete: true,
-      },
-    })
+    // Everything below succeeds or fails together, so a failed setup can be retried cleanly.
+    const completed = await db.$transaction(async (tx) => {
+      if (budgetCategoryId) {
+        const category = await tx.category.findFirst({ where: { id: budgetCategoryId, userId, type: "EXPENSE" } })
+        if (!category) return false
+      }
 
-    if (seedDemoData) {
-      await seedUserDemoData(userId)
-      return NextResponse.json({ message: "Onboarding complete with sandbox demo data!" })
-    }
+      await tx.user.update({
+        where: { id: userId },
+        data: { name, preferredCurrency, timezone, onboardingComplete: true },
+      })
 
-    // Update or establish primary account balance
-    if (initialBalance > 0) {
-      const existingAccount = await db.account.findFirst({ where: { userId } })
-      if (existingAccount) {
-        await db.account.update({
-          where: { id: existingAccount.id },
-          data: { openingBalance: initialBalance },
+      if (seedDemoData) {
+        await seedUserDemoData(userId, tx)
+        return true
+      }
+
+      // Update or establish primary account balance
+      if (initialBalance > 0) {
+        const existingAccount = await tx.account.findFirst({ where: { userId } })
+        if (existingAccount) {
+          await tx.account.update({
+            where: { id: existingAccount.id },
+            data: { openingBalance: initialBalance },
+          })
+        } else {
+          await tx.account.create({
+            data: {
+              userId,
+              name: "Main Account",
+              type: "BANK_ACCOUNT",
+              openingBalance: initialBalance,
+            },
+          })
+        }
+      }
+
+      // Optional initial budget
+      if (budgetCategoryId && budgetAmount) {
+        const now = new Date()
+        const period = { month: now.getMonth() + 1, year: now.getFullYear() }
+        await tx.budget.upsert({
+          where: { userId_categoryId_month_year: { userId, categoryId: budgetCategoryId, ...period } },
+          update: { amount: budgetAmount },
+          create: { userId, categoryId: budgetCategoryId, amount: budgetAmount, ...period, alertThreshold: 80 },
         })
-      } else {
-        await db.account.create({
+      }
+
+      // Optional initial savings goal
+      if (goalTitle && goalTargetAmount) {
+        await tx.savingsGoal.create({
           data: {
             userId,
-            name: "Main Account",
-            type: "BANK_ACCOUNT",
-            openingBalance: initialBalance,
+            title: goalTitle,
+            targetAmount: goalTargetAmount,
+            currentAmount: 0,
+            color: "#10b981",
           },
         })
       }
-    }
 
-    // Optional initial budget
-    if (budgetCategoryId && budgetAmount && budgetAmount > 0) {
-      const now = new Date()
-      await db.budget.upsert({
-        where: {
-          userId_categoryId_month_year: {
-            userId,
-            categoryId: budgetCategoryId,
-            month: now.getMonth() + 1,
-            year: now.getFullYear(),
-          },
-        },
-        update: { amount: budgetAmount },
-        create: {
-          userId,
-          categoryId: budgetCategoryId,
-          amount: budgetAmount,
-          month: now.getMonth() + 1,
-          year: now.getFullYear(),
-          alertThreshold: 80,
-        },
-      })
-    }
-
-    // Optional initial savings goal
-    if (goalTitle && goalTargetAmount && goalTargetAmount > 0) {
-      await db.savingsGoal.create({
+      // Initial welcome notification
+      await tx.notification.create({
         data: {
           userId,
-          title: goalTitle,
-          targetAmount: goalTargetAmount,
-          currentAmount: 0,
-          color: "#10b981",
+          type: "SYSTEM_INFO",
+          title: "Setup Complete!",
+          message: "Your financial profile and starting ledger have been initialized.",
         },
       })
+      return true
+    }, { timeout: 30_000 })
+
+    if (!completed) {
+      return NextResponse.json({ message: "Selected budget category does not exist" }, { status: 400 })
     }
 
-    // Initial welcome notification
-    await db.notification.create({
-      data: {
-        userId,
-        type: "SYSTEM_INFO",
-        title: "Setup Complete!",
-        message: "Your financial profile and starting ledger have been initialized.",
-      },
+    return NextResponse.json({
+      message: seedDemoData ? "Onboarding complete with sandbox demo data!" : "Onboarding successfully completed!",
     })
-
-    return NextResponse.json({ message: "Onboarding successfully completed!" })
   } catch (error) {
     console.error("Onboarding complete error:", error)
     return NextResponse.json({ message: "Failed to complete onboarding" }, { status: 500 })
