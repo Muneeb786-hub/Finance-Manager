@@ -2,7 +2,7 @@
 
 All notable changes to the Personal Finance Manager project will be documented in this file.
 
-## [1.0.0] - 2026-09-14
+## [1.0.0] - 2027-01-01
 ### Added
 - Fixed-precision PostgreSQL money migration with backward-compatible JSON serialization.
 - Idempotent recurring occurrences, simulated webhook fingerprints, atomic sync approval, and complete privacy export/wipe coverage.
@@ -13,6 +13,21 @@ All notable changes to the Personal Finance Manager project will be documented i
 ### Changed
 - Renamed and relabeled bank-sync UI as Demo SMS Sync to state clearly that no live financial connection exists.
 - Consolidated dashboard and analytics reporting queries and synchronized setup, API, database, architecture, and security documentation.
+- Currency choices are saved to the profile, and a demo SMS charge in another currency asks for the converted amount before it is added.
+- Transactions, goals, recurring payments, reports, and demo data use the saved timezone, whatever timezone the server runs in.
+- Onboarding succeeds or fails as a whole, and only accepts the user's own categories.
+- Demo SMS Sync recognises more supermarkets.
+- Browser tests run against the production build and cover budgets, SMS approval, 2FA sign-in, dates, currency, and CSV files.
+
+### Fixed
+- CSV export with blank filters, and re-importing an exported file.
+- Demo charge approvals that failed when two requests collided.
+- Picked dates that showed a day early, or counted in the previous month, west of UTC.
+
+### Security
+- Each authenticator code works once across setup, sign-in, and turning 2FA off. Existing databases need `npx prisma migrate deploy`.
+- Rate limits no longer trust IP address headers. Sign-in is limited per account email, 2FA setup per user, the demo webhook per token owner, and registration across all sign-ups (`RATE_LIMIT_REGISTRATION_MAX`).
+- Updated Next.js to 15.5.31 and refreshed other packages with security advisories.
 
 ## [0.11.0] - 2026-09-06
 ### Added
