@@ -19,6 +19,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, ArrowDownLeft, ArrowUpRight } from "lucide-react"
 import { toast } from "sonner"
+import { getZonedDate } from "@/lib/dates"
+import { useTimezone } from "@/lib/timezone-context"
 import { RecurringScheduleData } from "./recurring-card"
 
 type RecurringFormValues = z.infer<typeof RecurringTransactionSchema>
@@ -54,7 +56,7 @@ export function RecurringModal({
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   const isEditing = !!initialData
-  const today = new Date().toISOString().split("T")[0]
+  const { timezone } = useTimezone()
 
   const {
     register,
@@ -72,7 +74,7 @@ export function RecurringModal({
       frequency: "MONTHLY",
       categoryId: "",
       accountId: "",
-      startDate: today,
+      startDate: "",
       endDate: "",
       paymentMethod: "OTHER",
     },
@@ -122,12 +124,17 @@ export function RecurringModal({
         frequency: "MONTHLY",
         categoryId: "",
         accountId: "",
-        startDate: today,
+        startDate: "",
         endDate: "",
         paymentMethod: "OTHER",
       })
     }
-  }, [initialData, isOpen, today, reset])
+  }, [initialData, isOpen, reset])
+
+  // Default to today in the timezone saved in the profile.
+  React.useEffect(() => {
+    if (isOpen && timezone && !initialData) setValue("startDate", getZonedDate(new Date(), timezone))
+  }, [initialData, isOpen, setValue, timezone])
 
   const filteredCategories = categories.filter((c) => c.type === currentType)
 
@@ -326,7 +333,7 @@ export function RecurringModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="startDate">Start / First Run Date</Label>
-              <Input id="startDate" type="date" {...register("startDate")} />
+              <Input id="startDate" type="date" disabled={!timezone} {...register("startDate")} />
               {errors.startDate && (
                 <p className="text-xs text-destructive">{errors.startDate.message}</p>
               )}

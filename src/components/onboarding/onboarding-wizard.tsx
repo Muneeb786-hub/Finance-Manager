@@ -26,6 +26,7 @@ import {
   Rocket,
 } from "lucide-react"
 import { SUPPORTED_CURRENCIES, useCurrency } from "@/lib/currency-context"
+import { useTimezone } from "@/lib/timezone-context"
 
 interface OnboardingWizardProps {
   isOpen: boolean
@@ -49,6 +50,7 @@ export function OnboardingWizard({
   const [name, setName] = useState(initialName)
   const [currency, setCurrency] = useState(initialCurrency)
   const { currency: savedCurrency, applyCurrency } = useCurrency()
+  const { applyTimezone } = useTimezone()
   const [timezone, setTimezone] = useState("UTC")
   const [initialBalance, setInitialBalance] = useState("1000")
   const [budgetCategoryId, setBudgetCategoryId] = useState("")
@@ -103,6 +105,7 @@ export function OnboardingWizard({
 
       if (res.ok) {
         applyCurrency(currency)
+        applyTimezone(timezone)
         onComplete()
         onClose()
       } else {

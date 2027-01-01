@@ -30,3 +30,19 @@ test("new transactions default to today in the saved timezone just after midnigh
   const saved = await (await page.request.get(`/api/transactions/${id}`)).json()
   expect(saved).toMatchObject({ description: "Midnight snack", date: "2026-08-31T19:30:00.000Z" })
 })
+
+test("goal contributions and recurring payments default to today in the saved timezone", async ({ page }) => {
+  await registerAccount(page, "date-defaults")
+  expect((await page.request.patch("/api/auth/profile", { data: { timezone: "Asia/Karachi" } })).ok()).toBeTruthy()
+  expect((await page.request.post("/api/goals", { data: { title: "New laptop", targetAmount: 500 } })).ok()).toBeTruthy()
+
+  await page.clock.setFixedTime(new Date("2026-09-30T19:30:00.000Z"))
+  const dialog = page.getByRole("dialog")
+  await page.goto("/goals")
+  await page.getByRole("button", { name: "Deposit" }).click()
+  await expect(dialog.getByLabel("Date")).toHaveValue("2026-10-01")
+
+  await page.goto("/recurring")
+  await page.getByRole("button", { name: /(New|Add).*(Schedule|Recurring)/ }).first().click()
+  await expect(dialog.getByLabel("Start / First Run Date")).toHaveValue("2026-10-01")
+})

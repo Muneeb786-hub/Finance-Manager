@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { User, Lock, Check, AlertCircle, Eye, EyeOff } from "lucide-react"
 import { SUPPORTED_CURRENCIES, useCurrency } from "@/lib/currency-context"
+import { useTimezone } from "@/lib/timezone-context"
 import { TwoFactorSettingsCard } from "./two-factor-settings-card"
 
 interface ProfileSettingsTabProps {
@@ -25,6 +26,7 @@ export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTa
   const [name, setName] = useState(user.name || "")
   const [currency, setCurrency] = useState(user.preferredCurrency || "USD")
   const { applyCurrency } = useCurrency()
+  const { applyTimezone } = useTimezone()
   const [timezone, setTimezone] = useState(user.timezone || "UTC")
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const [profileMsg, setProfileMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
@@ -60,6 +62,7 @@ export function ProfileSettingsTab({ user, onProfileUpdated }: ProfileSettingsTa
 
       if (res.ok) {
         applyCurrency(currency)
+        applyTimezone(timezone)
         setProfileMsg({ type: "success", text: "Profile preferences updated successfully!" })
         onProfileUpdated()
         setTimeout(() => setProfileMsg(null), 4000)

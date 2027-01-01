@@ -4,8 +4,8 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { fetchJson } from "@/lib/api-client"
 import { getZonedDate } from "@/lib/dates"
+import { useTimezone } from "@/lib/timezone-context"
 import { TransactionSchema } from "@/lib/validations"
 import {
   Dialog,
@@ -54,7 +54,7 @@ export function TransactionModal({
   const [accounts, setAccounts] = React.useState<Account[]>([])
   const [isLoadingData, setIsLoadingData] = React.useState(true)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const [timezone, setTimezone] = React.useState<string | null>(null)
+  const { timezone } = useTimezone()
 
   const isEditing = !!initialData
 
@@ -89,10 +89,8 @@ export function TransactionModal({
       Promise.all([
         fetch("/api/categories").then((r) => r.json()),
         fetch("/api/accounts").then((r) => r.json()),
-        fetchJson<{ timezone?: string }>("/api/auth/profile").catch(() => null),
       ])
-        .then(([cats, accs, profile]) => {
-          setTimezone(profile?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
+        .then(([cats, accs]) => {
           setCategories(Array.isArray(cats) ? cats : [])
           setAccounts(Array.isArray(accs) ? accs : [])
         })

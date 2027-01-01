@@ -18,6 +18,8 @@ import { Label } from "@/components/ui/label"
 import { Loader2, PlusCircle, MinusCircle } from "lucide-react"
 import { toast } from "sonner"
 import { GoalData } from "./goal-card"
+import { getZonedDate } from "@/lib/dates"
+import { useTimezone } from "@/lib/timezone-context"
 import { formatCurrency } from "@/lib/utils"
 
 const FormSchema = z.object({
@@ -46,7 +48,7 @@ export function ContributionModal({
 }: ContributionModalProps) {
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
-  const today = new Date().toISOString().split("T")[0]
+  const { timezone } = useTimezone()
 
   const {
     register,
@@ -60,7 +62,7 @@ export function ContributionModal({
     defaultValues: {
       amount: 100,
       type: defaultType,
-      date: today,
+      date: "",
       note: "",
     },
   })
@@ -72,11 +74,16 @@ export function ContributionModal({
       reset({
         amount: 100,
         type: defaultType,
-        date: today,
+        date: "",
         note: "",
       })
     }
-  }, [isOpen, defaultType, today, reset])
+  }, [isOpen, defaultType, reset])
+
+  // Default to today in the timezone saved in the profile.
+  React.useEffect(() => {
+    if (isOpen && timezone) setValue("date", getZonedDate(new Date(), timezone))
+  }, [isOpen, defaultType, setValue, timezone])
 
   const onSubmit = async (values: FormValues) => {
     if (!goal) return
@@ -174,7 +181,7 @@ export function ContributionModal({
           {/* Date */}
           <div className="space-y-1.5">
             <Label htmlFor="date">Date</Label>
-            <Input id="date" type="date" {...register("date")} />
+            <Input id="date" type="date" disabled={!timezone} {...register("date")} />
             {errors.date && (
               <p className="text-xs text-destructive">{errors.date.message}</p>
             )}
