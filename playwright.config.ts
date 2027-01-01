@@ -18,5 +18,7 @@ export default defineConfig({
     url: "http://127.0.0.1:3004",
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,
+    // Every test registers its own user, and all sign-ups share one hourly limit.
+    env: { RATE_LIMIT_REGISTRATION_MAX: "1000" },
   },
 })

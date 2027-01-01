@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
 import { generateSync } from "otplib"
 
@@ -8,10 +8,6 @@ test.use({ timezoneId: "UTC" })
 const password = "PortfolioPass123!"
 
 async function registerFromUi(page: Page) {
-  // Registration is rate limited per address. A separate address per test keeps retries and
-  // repeated local runs from using up each other's allowance.
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}` })
-
   const email = `e2e-${randomUUID()}@example.com`
   await page.goto("/register")
   await page.getByLabel("Full Name").fill("Demo Reviewer")

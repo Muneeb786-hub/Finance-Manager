@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { encryptTwoFactorSecret, verifyTwoFactorToken, consumeTwoFactorToken, generateBackupCodes, hashBackupCodes } from "@/lib/two-factor"
-import { checkRateLimit, getClientAddress, rateLimitResponse } from "@/lib/rate-limit"
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit"
 import { z } from "zod"
 import bcrypt from "bcryptjs"
 
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
   const userId = (session.user as any).id
 
-  const rate = checkRateLimit("2fa-verify", `${userId}:${getClientAddress(req)}`, 8, 10 * 60 * 1000)
+  const rate = checkRateLimit("2fa-verify", userId, 8, 10 * 60 * 1000)
   if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds)
 
   try {

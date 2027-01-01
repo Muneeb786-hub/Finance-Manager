@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { parseBankAlert } from "@/lib/merchant-sync"
 import crypto from "crypto"
-import { checkRateLimit, configuredLimit, getClientAddress, rateLimitResponse } from "@/lib/rate-limit"
+import { checkRateLimit, configuredLimit, rateLimitResponse } from "@/lib/rate-limit"
 import { Prisma } from "@prisma/client"
 import { logError, requestId } from "@/lib/logger"
 import { formatCurrency } from "@/lib/utils"
@@ -19,9 +19,6 @@ const WebhookPayloadSchema = z.object({
 }).passthrough()
 
 export async function POST(req: Request) {
-  const rate = checkRateLimit("demo-sync-webhook", getClientAddress(req), configuredLimit("RATE_LIMIT_WEBHOOK_MAX", 60), 60 * 1000)
-  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds)
-
   try {
     const { searchParams } = new URL(req.url)
     const parsedBody = WebhookPayloadSchema.safeParse(await req.json().catch(() => ({})))
@@ -55,6 +52,10 @@ export async function POST(req: Request) {
         { status: 403 }
       )
     }
+
+    // Counted per token owner, so bad tokens can't use up a real user's allowance.
+    const rate = checkRateLimit("demo-sync-webhook", user.id, configuredLimit("RATE_LIMIT_WEBHOOK_MAX", 60), 60 * 1000)
+    if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds)
 
     const rawText = body.text || body.message || body.sms || body.body || ""
     const sender = body.sender || body.from || searchParams.get("sender") || ""

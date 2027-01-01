@@ -11,25 +11,16 @@ globalBuckets.financeRateLimitBuckets = buckets
 
 const SWEEP_THRESHOLD = 10_000
 
-export function configuredLimit(name: "RATE_LIMIT_LOGIN_MAX" | "RATE_LIMIT_WEBHOOK_MAX", fallback: number) {
+export function configuredLimit(
+  name: "RATE_LIMIT_LOGIN_MAX" | "RATE_LIMIT_REGISTRATION_MAX" | "RATE_LIMIT_WEBHOOK_MAX",
+  fallback: number
+) {
   const value = Number(process.env[name])
   return Number.isInteger(value) && value > 0 ? value : fallback
 }
 
-// These headers are only as trustworthy as whoever sent them. Do not use this to protect sign-in.
-export function getClientAddress(request: { headers?: Headers | Record<string, unknown> }): string {
-  const headers = request.headers
-  const read = (name: string): string | null => {
-    if (!headers) return null
-    if (headers instanceof Headers) return headers.get(name)
-    const value = headers[name] ?? headers[name.toLowerCase()]
-    if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : null
-    return typeof value === "string" ? value : null
-  }
-
-  return read("x-forwarded-for")?.split(",")[0]?.trim() || read("x-real-ip") || "unknown"
-}
-
+// The identity must be something the caller can't change to get a fresh allowance, such as a user id.
+// Address headers like X-Forwarded-For are set by the caller, so they don't qualify.
 export function checkRateLimit(
   namespace: string,
   identity: string,

@@ -5,7 +5,7 @@
 - Auth.js uses signed JWT sessions and credentials hashed with bcrypt (12 rounds).
 - Dashboard middleware and the server dashboard layout both reject unauthenticated access.
 - Route handlers scope reads by `userId` and verify ownership of submitted account/category relationships.
-- Registration, login, 2FA verification, and demo webhook ingestion have bounded in-process rate limits. Sign-in attempts are counted per account email and ignore address headers, because the caller can set those. This means repeated bad attempts pause sign-in for that account for up to 15 minutes. It does not limit one caller trying many different accounts, so a public deployment should add per-address limits at its reverse proxy. A distributed deployment should replace the in-memory store with a shared Redis-compatible limiter.
+- Registration, login, 2FA verification, and demo webhook ingestion have bounded in-process rate limits. None of them use address headers, because the caller can set those. Sign-in attempts are counted per account email, so repeated bad attempts pause sign-in for that account for up to 15 minutes. 2FA setup is counted per signed-in user, and the webhook per token owner. Registration has no trustworthy identity to count by, so all valid sign-ups share one hourly allowance (`RATE_LIMIT_REGISTRATION_MAX`), which a flood could use up. These limits do not stop one caller from trying many different accounts or webhook tokens, so a public deployment should add per-address limits at its reverse proxy. A distributed deployment should replace the in-memory store with a shared Redis-compatible limiter.
 
 ## Two-Factor Authentication
 
