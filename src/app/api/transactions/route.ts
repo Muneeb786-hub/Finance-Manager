@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { dateRangeConditions, getZonedDate, submittedDateToUtc } from "@/lib/dates"
+import { advanceNextRunDate } from "@/lib/recurring"
 import { TransactionSchema } from "@/lib/validations"
 import { Prisma } from "@prisma/client"
 import { z } from "zod"
@@ -178,8 +179,7 @@ export async function POST(req: Request) {
     if (isRecurring) {
       // Schedules keep picked days at midnight UTC so that they do not shift with daylight saving time.
       const startDate = txDate === now ? now : new Date(date)
-      const nextRun = new Date(startDate)
-      nextRun.setMonth(nextRun.getMonth() + 1)
+      const nextRun = advanceNextRunDate(startDate, "MONTHLY", timezone)
 
       const recurring = await db.recurringTransaction.create({
         data: {

@@ -34,7 +34,7 @@ export async function POST() {
 
           const occurrenceDate = current.nextRunDate
           const occurrenceKey = `recurring:${current.id}:${occurrenceDate.toISOString()}`
-          const nextDate = advanceNextRunDate(occurrenceDate, current.frequency)
+          const nextDate = advanceNextRunDate(occurrenceDate, current.frequency, timezone)
           const isExpired = current.endDate ? nextDate > current.endDate : false
           const advanced = await tx.recurringTransaction.updateMany({
             where: { id: current.id, userId, isActive: true, nextRunDate: occurrenceDate },

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { RecurringTransactionSchema } from '@/lib/validations';
 import { advanceNextRunDate, calculateMonthlyEquivalent } from '@/lib/recurring';
 
@@ -103,5 +103,34 @@ describe('Cash Flow Normalization Calculations', () => {
 
     // Yearly $1200 -> $100/mo
     expect(calculateMonthlyEquivalent(1200, 'YEARLY')).toBe(100);
+  });
+});
+
+describe('Recurring dates in different timezones', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const occurrences = (start: string, timeZone: string, count: number) => {
+    const dates = [new Date(start)];
+    while (dates.length < count) dates.push(advanceNextRunDate(dates[dates.length - 1], 'MONTHLY', timeZone));
+    return dates.map((date) => date.toISOString());
+  };
+
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Karachi'])('keeps the 1st of the month when the server runs in %s', (serverZone) => {
+    vi.stubEnv('TZ', serverZone);
+    const expected = ['03', '04', '05', '06'].map((month) => `2026-${month}-01T00:00:00.000Z`);
+    expect(occurrences('2026-03-01T00:00:00.000Z', 'America/New_York', 4)).toEqual(expected);
+    expect(occurrences('2026-03-01T00:00:00.000Z', 'Asia/Karachi', 4)).toEqual(expected);
+  });
+
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Karachi'])('keeps the local day and time of a timed schedule when the server runs in %s', (serverZone) => {
+    vi.stubEnv('TZ', serverZone);
+    // 02:00 on the 1st in Pakistan.
+    expect(occurrences('2026-01-31T21:00:00.123Z', 'Asia/Karachi', 3)).toEqual([
+      '2026-01-31T21:00:00.123Z', '2026-02-28T21:00:00.123Z', '2026-03-31T21:00:00.123Z',
+    ]);
+    // 20:30 on the 15th in New York, across the start of daylight saving time.
+    expect(occurrences('2026-02-16T01:30:00.000Z', 'America/New_York', 3)).toEqual([
+      '2026-02-16T01:30:00.000Z', '2026-03-16T00:30:00.000Z', '2026-04-16T00:30:00.000Z',
+    ]);
   });
 });

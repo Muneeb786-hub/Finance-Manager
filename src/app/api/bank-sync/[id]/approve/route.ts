@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { z } from "zod"
+import { advanceNextRunDate } from "@/lib/recurring"
 import { isWriteConflict, retryOnWriteConflict } from "@/lib/transaction-retry"
 import { logError, requestId } from "@/lib/logger"
 
@@ -49,7 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // The ledger has a single currency and there is no exchange-rate source, so a charge in
     // another currency needs an amount that the user has stated in the ledger currency.
-    const profile = await db.user.findUnique({ where: { id: userId }, select: { preferredCurrency: true } })
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { preferredCurrency: true, timezone: true } })
     const ledgerCurrency = profile?.preferredCurrency || "USD"
     const amountCurrency = parsed.data.currency ?? pending.currency
     const isConverted = parsed.data.amount !== undefined && parsed.data.currency === ledgerCurrency
@@ -88,8 +89,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const txDate = new Date()
       let recurringId: string | null = null
       if (parsed.data.isRecurring) {
-        const nextRun = new Date(txDate)
-        nextRun.setUTCMonth(nextRun.getUTCMonth() + 1)
+        const nextRun = advanceNextRunDate(txDate, "MONTHLY", profile?.timezone || "UTC")
         const recurring = await tx.recurringTransaction.create({
           data: {
             userId,

@@ -1,6 +1,6 @@
 type ZonedParts = { year: number; month: number; day: number; hour: number; minute: number; second: number }
 
-function partsAt(date: Date, timeZone: string): ZonedParts {
+export function getZonedParts(date: Date, timeZone: string): ZonedParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -35,7 +35,7 @@ export function zonedDateTimeToUtc(
 ): Date {
   let timestamp = Date.UTC(year, month - 1, day, hour, minute, second)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const observed = partsAt(new Date(timestamp), timeZone)
+    const observed = getZonedParts(new Date(timestamp), timeZone)
     const observedAsUtc = Date.UTC(observed.year, observed.month - 1, observed.day, observed.hour, observed.minute, observed.second)
     const desiredAsUtc = Date.UTC(year, month - 1, day, hour, minute, second)
     timestamp += desiredAsUtc - observedAsUtc
@@ -52,17 +52,17 @@ export function getZonedMonthRange(year: number, month: number, timeZone: string
 }
 
 export function getZonedYearMonth(date: Date, timeZone: string) {
-  const parts = partsAt(date, timeZone)
+  const parts = getZonedParts(date, timeZone)
   return { year: parts.year, month: parts.month }
 }
 
 export function getZonedDay(date: Date, timeZone: string) {
-  return partsAt(date, timeZone).day
+  return getZonedParts(date, timeZone).day
 }
 
 /** Calendar date in the given timezone, as YYYY-MM-DD for date inputs. */
 export function getZonedDate(date: Date, timeZone: string) {
-  const { year, month, day } = partsAt(date, timeZone)
+  const { year, month, day } = getZonedParts(date, timeZone)
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
