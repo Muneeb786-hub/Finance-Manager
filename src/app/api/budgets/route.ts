@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { BudgetSchema } from "@/lib/validations"
 import { addMoney, subtractMoney, calculatePercentage, getBudgetStatus } from "@/lib/decimal"
-import { getZonedMonthRange, getZonedYearMonth } from "@/lib/dates"
+import { getZonedYearMonth, monthConditions } from "@/lib/dates"
 import { z } from "zod"
 
 export async function GET(req: Request) {
@@ -26,7 +26,6 @@ export async function GET(req: Request) {
     })
     if (!period.success) return NextResponse.json({ message: "Invalid budget period" }, { status: 400 })
     const { month, year } = period.data
-    const { start: startOfMonth, end: endOfMonth } = getZonedMonthRange(year, month, timezone)
 
     // 1. Fetch user budgets for the requested month & year
     const budgets = await db.budget.findMany({
@@ -40,7 +39,7 @@ export async function GET(req: Request) {
       where: {
         userId,
         type: "EXPENSE",
-        date: { gte: startOfMonth, lte: endOfMonth },
+        AND: monthConditions(year, month, timezone),
       },
       include: { category: true },
     })

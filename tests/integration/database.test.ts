@@ -12,7 +12,10 @@ import { POST as linkDemoAccount } from "@/app/api/bank-sync/linked/route"
 import { POST as approveSync } from "@/app/api/bank-sync/[id]/approve/route"
 import { POST as processRecurring } from "@/app/api/recurring-transactions/process/route"
 import { GET as exportData, DELETE as wipeData } from "@/app/api/account-data/route"
-import { POST as createBudget } from "@/app/api/budgets/route"
+import { GET as getAnalytics } from "@/app/api/analytics/route"
+import { GET as getDashboard } from "@/app/api/dashboard/route"
+import { GET as getInsights } from "@/app/api/financial-insights/route"
+import { GET as getBudgets, POST as createBudget } from "@/app/api/budgets/route"
 import { POST as contribute } from "@/app/api/goals/[id]/contributions/route"
 import { POST as createRecurring } from "@/app/api/recurring-transactions/route"
 import { GET as listTransactions, POST as createTransaction } from "@/app/api/transactions/route"
@@ -373,5 +376,50 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     await processRecurring()
     const posted = await database.transaction.findFirstOrThrow({ where: { recurringTransactionId: schedule.id } })
     expect(posted.date.toISOString()).toBe("2026-09-01T04:00:00.000Z")
+  })
+
+  it("counts picked days in their own month west of UTC and keeps real timestamps in the local month", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-months@example.com`, timezone: "America/New_York" } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Food", type: "EXPENSE" } })
+    const rows = [
+      ["2026-09-01T00:00:00.000Z", 10], // picked 1 September
+      ["2026-09-01T02:30:00.000Z", 20], // evening of 31 August
+      ["2026-10-01T00:00:00.000Z", 40], // picked 1 October
+      ["2026-10-01T02:30:00.000Z", 80], // evening of 30 September
+    ] as const
+    await database.transaction.createMany({
+      data: rows.map(([date, amount]) => ({ userId: user.id, categoryId: category.id, type: "EXPENSE" as const, amount, date: new Date(date), description: date })),
+    })
+
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-15T12:00:00.000Z") })
+    try {
+      const get = (path: string) => new Request(`http://localhost/api/${path}`)
+      const dashboard = await (await getDashboard()).json()
+      expect(dashboard.monthlyTrends.slice(-2).map((row: { expenses: number }) => row.expenses)).toEqual([20, 90])
+      expect(dashboard.spendingByCategory[0].value).toBe(90)
+
+      const analytics = await (await getAnalytics(get("analytics?months=3"))).json()
+      expect(analytics.trends.map((row: { expenses: number }) => row.expenses)).toEqual([0, 20, 90])
+      expect(analytics.metrics.totalPeriodExpenses).toBe(110)
+      expect(analytics.dailySpending.filter((row: { amount: number }) => row.amount > 0)).toEqual([
+        { day: 1, date: "Sep 1", amount: 10 },
+        { day: 30, date: "Sep 30", amount: 80 },
+      ])
+
+      const spent = async (month: number) => {
+        const { unbudgetedCategories } = await (await getBudgets(get(`budgets?month=${month}&year=2026`))).json()
+        return unbudgetedCategories[0].spent
+      }
+      expect([await spent(8), await spent(9), await spent(10)]).toEqual([20, 90, 40])
+
+      const insights = await (await getInsights(get("financial-insights?month=9&year=2026"))).json()
+      expect(insights.metrics.monthlyExpenses).toBe(90)
+      expect(insights.period.monthName).toBe("September")
+    } finally {
+      vi.useRealTimers()
+    }
+    const stored = await database.transaction.findMany({ where: { userId: user.id }, orderBy: { date: "asc" } })
+    expect(stored.map((row) => row.date.toISOString())).toEqual(rows.map(([date]) => date))
   })
 })

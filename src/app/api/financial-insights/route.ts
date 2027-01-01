@@ -10,7 +10,7 @@ import {
   generateInsightObservations,
   CategorySummary,
 } from "@/lib/insights"
-import { getZonedMonthRange, getZonedYearMonth } from "@/lib/dates"
+import { getZonedMonthRange, getZonedYearMonth, monthConditions } from "@/lib/dates"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import { formatCurrency } from "@/lib/utils"
@@ -41,12 +41,7 @@ export async function GET(request: Request) {
     if (!parsedPeriod.success) return NextResponse.json({ message: "Invalid insight period" }, { status: 400 })
     const { year: currentYear, month: currentMonth } = parsedPeriod.data
 
-    // Date ranges for current month
-    const { start: startOfMonth, end: endOfMonth } = getZonedMonthRange(currentYear, currentMonth, timezone)
-
-    // Date ranges for previous month
     const prevDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1))
-    const { start: startOfPrevMonth, end: endOfPrevMonth } = getZonedMonthRange(prevDate.getUTCFullYear(), prevDate.getUTCMonth() + 1, timezone)
 
     // 1. Fetch user accounts and total balance
     const accounts = await db.account.findMany({ where: { userId } })
@@ -65,14 +60,14 @@ export async function GET(request: Request) {
       db.transaction.findMany({
         where: {
           userId,
-          date: { gte: startOfMonth, lte: endOfMonth },
+          AND: monthConditions(currentYear, currentMonth, timezone),
         },
         include: { category: true },
       }),
       db.transaction.findMany({
         where: {
           userId,
-          date: { gte: startOfPrevMonth, lte: endOfPrevMonth },
+          AND: monthConditions(prevDate.getUTCFullYear(), prevDate.getUTCMonth() + 1, timezone),
         },
         include: { category: true },
       }),
@@ -247,7 +242,7 @@ export async function GET(request: Request) {
       period: {
         month: currentMonth,
         year: currentYear,
-        monthName: startOfMonth.toLocaleString("default", { month: "long" }),
+        monthName: new Date(Date.UTC(currentYear, currentMonth - 1, 1)).toLocaleString("default", { month: "long", timeZone: "UTC" }),
       },
       metrics: {
         monthlyIncome,
@@ -290,7 +285,7 @@ export async function POST(request: Request) {
     // Fetch month's transactions and accounts
     const [transactions, accounts, budgets, goals, recurring] = await Promise.all([
       db.transaction.findMany({
-        where: { userId, date: { gte: startOfMonth, lte: endOfMonth } },
+        where: { userId, AND: monthConditions(year, month, timezone) },
         include: { category: true },
       }),
       db.account.findMany({ where: { userId } }),
@@ -345,7 +340,8 @@ export async function POST(request: Request) {
       monthlyRecurringExpenses: recurringTotal,
     })
 
-    const summaryText = `${startOfMonth.toLocaleString("default", { month: "long" })} ${year} Financial Health: ${health.rating} (${health.score}/100). Net flow: ${formatCurrency(netFlow, profile?.preferredCurrency || "USD")} with a ${health.savingsRate}% savings rate.`
+    const monthName = new Date(Date.UTC(year, month - 1, 1)).toLocaleString("default", { month: "long", timeZone: "UTC" })
+    const summaryText = `${monthName} ${year} Financial Health: ${health.rating} (${health.score}/100). Net flow: ${formatCurrency(netFlow, profile?.preferredCurrency || "USD")} with a ${health.savingsRate}% savings rate.`
 
     const structuredSnapshot = {
       income,

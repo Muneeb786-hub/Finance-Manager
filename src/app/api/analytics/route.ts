@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { addMoney, subtractMoney, calculatePercentage } from "@/lib/decimal"
 import { z } from "zod"
-import { getZonedDay, getZonedMonthRange, getZonedYearMonth } from "@/lib/dates"
+import { getCalendarParts, getZonedYearMonth, monthConditions } from "@/lib/dates"
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions)
@@ -26,11 +26,8 @@ export async function GET(request: Request) {
     const { year: currentYear, month: currentMonth } = getZonedYearMonth(now, timezone)
 
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    const firstMonthDate = new Date(Date.UTC(currentYear, currentMonth - monthsRange, 1))
-    const rangeStartDate = getZonedMonthRange(firstMonthDate.getUTCFullYear(), firstMonthDate.getUTCMonth() + 1, timezone).start
-    const rangeEndDate = getZonedMonthRange(currentYear, currentMonth, timezone).end
     const allRangeTransactions = await db.transaction.findMany({
-      where: { userId, date: { gte: rangeStartDate, lte: rangeEndDate } },
+      where: { userId, AND: monthConditions(currentYear, currentMonth, timezone, monthsRange - 1) },
       include: { category: true },
     })
 
@@ -54,7 +51,7 @@ export async function GET(request: Request) {
       const m = d.getUTCMonth() + 1
       const txs = allRangeTransactions.filter(
         (transaction) => {
-          const period = getZonedYearMonth(transaction.date, timezone)
+          const period = getCalendarParts(transaction.date, timezone)
           return period.year === y && period.month === m
         }
       )
@@ -112,18 +109,17 @@ export async function GET(request: Request) {
     })).sort((a, b) => b.amount - a.amount)
 
     // 3. Current month daily spending distribution
-    const startOfCurrentMonth = new Date(currentYear, currentMonth - 1, 1)
     const daysInMonth = new Date(currentYear, currentMonth, 0).getDate()
     const dailySpending: { day: number; date: string; amount: number }[] = []
 
     const currentMonthTx = allRangeTransactions.filter((t) => {
-      const period = getZonedYearMonth(t.date, timezone)
+      const period = getCalendarParts(t.date, timezone)
       return period.month === currentMonth && period.year === currentYear && t.type === "EXPENSE"
     })
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dayTotal = currentMonthTx
-        .filter((t) => getZonedDay(t.date, timezone) === day)
+        .filter((t) => getCalendarParts(t.date, timezone).day === day)
         .reduce((sum, t) => addMoney(sum, t.amount), 0)
 
       dailySpending.push({

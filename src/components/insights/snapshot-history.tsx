@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { History, Calendar } from "lucide-react"
+import { useTimezone } from "@/lib/timezone-context"
 
 interface Snapshot {
   id: string
@@ -18,6 +19,7 @@ interface SnapshotHistoryProps {
 }
 
 export function SnapshotHistory({ snapshots }: SnapshotHistoryProps) {
+  const { timezone } = useTimezone()
   if (snapshots.length === 0) {
     return (
       <Card className="border-border shadow-sm">
@@ -64,7 +66,7 @@ export function SnapshotHistory({ snapshots }: SnapshotHistoryProps) {
                 <div className="flex items-center gap-2">
                   <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="font-semibold text-foreground">
-                    {new Date(snap.periodStart).toLocaleString("default", { month: "long", year: "numeric" })}
+                    {new Date(snap.periodStart).toLocaleString("default", { month: "long", year: "numeric", timeZone: timezone || undefined })}
                   </span>
                   <span className="text-[11px] text-muted-foreground">Archived on {dateStr}</span>
                 </div>

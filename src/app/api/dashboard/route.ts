@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { addMoney, subtractMoney, calculatePercentage, getBudgetStatus } from "@/lib/decimal"
-import { getZonedMonthRange, getZonedYearMonth } from "@/lib/dates"
+import { getCalendarParts, getZonedYearMonth, monthConditions } from "@/lib/dates"
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -21,9 +21,6 @@ export async function GET() {
     })
     const timezone = profile?.timezone || "UTC"
     const { year: currentYear, month: currentMonth } = getZonedYearMonth(now, timezone)
-
-    // Current month start & end dates
-    const { start: startOfMonth, end: endOfMonth } = getZonedMonthRange(currentYear, currentMonth, timezone)
 
     // 1. Fetch all accounts and user assets
     const [accounts, assets] = await Promise.all([
@@ -48,18 +45,18 @@ export async function GET() {
     const totalBalance = assets.length > 0 ? assetsTotal : accountsBalance
 
     // Fetch the complete six-month reporting range once, then group in memory.
-    const firstTrendMonth = new Date(Date.UTC(currentYear, currentMonth - 6, 1))
-    const sixMonthStart = getZonedMonthRange(firstTrendMonth.getUTCFullYear(), firstTrendMonth.getUTCMonth() + 1, timezone).start
     const trendTransactions = await db.transaction.findMany({
       where: {
         userId,
-        date: { gte: sixMonthStart, lte: endOfMonth },
+        AND: monthConditions(currentYear, currentMonth, timezone, 5),
       },
       include: { category: true },
     })
-    const currentMonthTransactions = trendTransactions.filter(
-      (transaction) => transaction.date >= startOfMonth && transaction.date <= endOfMonth
-    )
+    const inMonth = (date: Date, year: number, month: number) => {
+      const period = getCalendarParts(date, timezone)
+      return period.year === year && period.month === month
+    }
+    const currentMonthTransactions = trendTransactions.filter((transaction) => inMonth(transaction.date, currentYear, currentMonth))
 
     let currentMonthIncome = 0
     let currentMonthExpenses = 0
@@ -101,12 +98,7 @@ export async function GET() {
       const d = new Date(Date.UTC(currentYear, currentMonth - 1 - i, 1))
       const y = d.getUTCFullYear()
       const m = d.getUTCMonth() + 1
-      const monthTx = trendTransactions.filter(
-        (transaction) => {
-          const period = getZonedYearMonth(transaction.date, timezone)
-          return period.year === y && period.month === m
-        }
-      )
+      const monthTx = trendTransactions.filter((transaction) => inMonth(transaction.date, y, m))
 
       const inc = monthTx.filter((t) => t.type === "INCOME").reduce((sum, t) => addMoney(sum, t.amount), 0)
       const exp = monthTx.filter((t) => t.type === "EXPENSE").reduce((sum, t) => addMoney(sum, t.amount), 0)

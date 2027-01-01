@@ -56,9 +56,6 @@ export function getZonedYearMonth(date: Date, timeZone: string) {
   return { year: parts.year, month: parts.month }
 }
 
-export function getZonedDay(date: Date, timeZone: string) {
-  return getZonedParts(date, timeZone).day
-}
 
 /** Calendar date in the given timezone, as YYYY-MM-DD for date inputs. */
 export function getZonedDate(date: Date, timeZone: string) {
@@ -77,6 +74,19 @@ export function isDateOnly(date: Date) {
 /** The day a stored date belongs to, as YYYY-MM-DD. */
 export function getCalendarDate(date: Date, timeZone: string) {
   return getZonedDate(date, isDateOnly(date) ? "UTC" : timeZone)
+}
+
+/** Year, month and day a stored date belongs to. */
+export function getCalendarParts(date: Date, timeZone: string) {
+  const { year, month, day } = getZonedParts(date, isDateOnly(date) ? "UTC" : timeZone)
+  return { year, month, day }
+}
+
+/** Query conditions for stored dates that belong to a month, optionally starting some months earlier. */
+export function monthConditions(year: number, month: number, timeZone: string, monthsBefore = 0) {
+  const firstDay = new Date(Date.UTC(year, month - 1 - monthsBefore, 1)).toISOString().slice(0, 10)
+  const lastDay = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+  return dateRangeConditions(firstDay, lastDay, timeZone)
 }
 
 /** First instant of a YYYY-MM-DD day in the given timezone. */
