@@ -46,3 +46,32 @@ test("goal contributions and recurring payments default to today in the saved ti
   await page.getByRole("button", { name: /(New|Add).*(Schedule|Recurring)/ }).first().click()
   await expect(dialog.getByLabel("Start / First Run Date")).toHaveValue("2026-10-01")
 })
+
+test("a past date picked west of UTC is shown and edited as the same day", async ({ page }) => {
+  await registerAccount(page, "west")
+  expect((await page.request.patch("/api/auth/profile", { data: { timezone: "America/New_York" } })).ok()).toBeTruthy()
+  const categories = await (await page.request.get("/api/categories")).json()
+  const food = categories.find((category: { name: string }) => category.name === "Food")
+  // Dates picked before this fix were stored at midnight UTC.
+  await page.request.post("/api/transactions", {
+    data: { type: "EXPENSE", amount: 5, categoryId: food.id, date: "2026-09-05T00:00:00.000Z", description: "Older lunch" },
+  })
+
+  await page.goto("/transactions")
+  await page.getByRole("button", { name: "Add Transaction" }).first().click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel(/^Amount/).fill("8")
+  await dialog.getByLabel("Date").fill("2026-09-05")
+  await dialog.getByLabel("Description").fill("New lunch")
+  await dialog.getByLabel("Category").selectOption({ label: "Food" })
+  await dialog.locator('button[type="submit"]').click()
+  await expect(dialog).toBeHidden()
+
+  for (const description of ["Older lunch", "New lunch"]) {
+    const row = page.getByRole("row").filter({ hasText: description })
+    await expect(row).toContainText("Sep 5, 2026")
+    await row.getByTitle("Edit transaction").click()
+    await expect(dialog.getByLabel("Date")).toHaveValue("2026-09-05")
+    await page.keyboard.press("Escape")
+  }
+})

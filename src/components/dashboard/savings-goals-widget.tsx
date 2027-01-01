@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import { Target, ChevronRight, Calendar } from "lucide-react"
 
 interface GoalItem {
@@ -23,6 +24,7 @@ interface SavingsGoalsWidgetProps {
 }
 
 export function SavingsGoalsWidget({ goals }: SavingsGoalsWidgetProps) {
+  const { formatDate } = useTimezone()
   return (
     <Card className="border-border/80 shadow-sm flex flex-col h-full">
       <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">

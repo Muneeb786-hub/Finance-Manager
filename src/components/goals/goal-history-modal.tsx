@@ -10,7 +10,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import { GoalData } from "./goal-card"
 import { ArrowDownLeft, ArrowUpRight, History, Loader2 } from "lucide-react"
 
@@ -29,6 +30,7 @@ interface ContributionItem {
 }
 
 export function GoalHistoryModal({ isOpen, onClose, goal }: GoalHistoryModalProps) {
+  const { formatDate } = useTimezone()
   const [contributions, setContributions] = React.useState<ContributionItem[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
 

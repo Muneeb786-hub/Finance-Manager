@@ -65,3 +65,55 @@ export function getZonedDate(date: Date, timeZone: string) {
   const { year, month, day } = partsAt(date, timeZone)
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Dates picked without a time are stored at exactly midnight UTC and stand for that day in every timezone. */
+export function isDateOnly(date: Date) {
+  return date.getTime() % DAY_MS === 0
+}
+
+/** The day a stored date belongs to, as YYYY-MM-DD. */
+export function getCalendarDate(date: Date, timeZone: string) {
+  return getZonedDate(date, isDateOnly(date) ? "UTC" : timeZone)
+}
+
+/** First instant of a YYYY-MM-DD day in the given timezone. */
+export function startOfZonedDay(day: string, timeZone: string) {
+  const [year, month, date] = day.split("-").map(Number)
+  const start = zonedDateTimeToUtc(year, month, date, timeZone)
+  // Where clocks skip midnight for daylight saving time, the day starts an hour later.
+  return getZonedDate(start, timeZone) === day ? start : new Date(start.getTime() + 60 * 60 * 1000)
+}
+
+/**
+ * UTC instant for a picked YYYY-MM-DD day that falls on that day both in UTC and in the given timezone.
+ * This is midnight UTC, or local midnight where the local day starts later than that.
+ */
+export function pickedDayToUtc(day: string, timeZone: string) {
+  return new Date(Math.max(new Date(day).getTime(), startOfZonedDay(day, timeZone).getTime()))
+}
+
+/** Turn a submitted date into the instant to store. Today is stored with the current time. */
+export function submittedDateToUtc(value: string, timeZone: string, now = new Date()) {
+  if (!DATE_ONLY.test(value)) return new Date(value)
+  return value === getZonedDate(now, timeZone) ? now : pickedDayToUtc(value, timeZone)
+}
+
+/** Query conditions for stored dates from one day to another, both included. Full timestamps are used as they are. */
+export function dateRangeConditions(from: string | undefined, to: string | undefined, timeZone: string) {
+  const conditions = []
+  if (from && DATE_ONLY.test(from)) {
+    conditions.push({ OR: [{ date: { gte: startOfZonedDay(from, timeZone) } }, { date: new Date(from) }] })
+  } else if (from) {
+    conditions.push({ date: { gte: new Date(from) } })
+  }
+  if (to && DATE_ONLY.test(to)) {
+    const nextDay = new Date(new Date(to).getTime() + DAY_MS)
+    conditions.push({ date: { lt: startOfZonedDay(nextDay.toISOString().slice(0, 10), timeZone), not: nextDay } })
+  } else if (to) {
+    conditions.push({ date: { lte: new Date(to) } })
+  }
+  return conditions
+}

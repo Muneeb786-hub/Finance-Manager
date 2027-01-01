@@ -4,7 +4,8 @@ import * as React from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import {
   Target,
   Calendar,
@@ -54,6 +55,7 @@ export function GoalCard({
   onEdit,
   onDelete,
 }: GoalCardProps) {
+  const { formatDate } = useTimezone()
   const displayPercent = Math.min(100, goal.percentage)
   const isCompleted = goal.status === "COMPLETED" || goal.isComplete
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { dateRangeConditions } from "@/lib/dates"
 import { Prisma } from "@prisma/client"
 import { z } from "zod"
 
@@ -17,8 +18,8 @@ const ExportFiltersSchema = z.preprocess(withoutBlankFilters, z.object({
   accountId: z.string().min(1).optional(),
   paymentMethod: z.string().max(50).optional(),
   tag: z.string().max(100).optional(),
-  startDate: z.coerce.date().optional(),
-  endDate: z.coerce.date().optional(),
+  startDate: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Invalid date").optional(),
+  endDate: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Invalid date").optional(),
   minAmount: z.coerce.number().finite().min(0).optional(),
   maxAmount: z.coerce.number().finite().min(0).optional(),
   search: z.string().max(200).optional(),
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Invalid export filters", errors: parsedFilters.error.flatten().fieldErrors }, { status: 400 })
     }
     const filters = parsedFilters.data
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+    const timezone = profile?.timezone || "UTC"
 
     const where: Prisma.TransactionWhereInput = {
       userId,
@@ -46,14 +49,7 @@ export async function POST(req: Request) {
       ...(filters.accountId ? { accountId: filters.accountId } : {}),
       ...(filters.paymentMethod ? { paymentMethod: filters.paymentMethod } : {}),
       ...(filters.tag ? { tags: { has: filters.tag } } : {}),
-      ...(filters.startDate || filters.endDate
-        ? {
-            date: {
-              ...(filters.startDate ? { gte: filters.startDate } : {}),
-              ...(filters.endDate ? { lte: filters.endDate } : {}),
-            },
-          }
-        : {}),
+      AND: dateRangeConditions(filters.startDate, filters.endDate, timezone),
       ...(filters.minAmount !== undefined || filters.maxAmount !== undefined
         ? {
             amount: {

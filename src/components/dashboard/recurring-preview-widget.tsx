@@ -3,7 +3,8 @@
 import * as React from "react"
 import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import { Repeat, ChevronRight, Clock } from "lucide-react"
 
 interface RecurringItem {
@@ -24,6 +25,7 @@ interface RecurringPreviewWidgetProps {
 }
 
 export function RecurringPreviewWidget({ recurring }: RecurringPreviewWidgetProps) {
+  const { formatDate } = useTimezone()
   const formatFrequency = (freq: string) => {
     switch (freq) {
       case "DAILY":

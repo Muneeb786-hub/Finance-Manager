@@ -4,7 +4,7 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { getZonedDate } from "@/lib/dates"
+import { getCalendarDate, getZonedDate } from "@/lib/dates"
 import { useTimezone } from "@/lib/timezone-context"
 import { TransactionSchema } from "@/lib/validations"
 import {
@@ -128,7 +128,7 @@ export function TransactionModal({
   // Dates follow the timezone saved in the profile, not UTC or the browser.
   React.useEffect(() => {
     if (!isOpen || !timezone) return
-    setValue("date", getZonedDate(initialData ? new Date(initialData.date) : new Date(), timezone))
+    setValue("date", initialData ? getCalendarDate(new Date(initialData.date), timezone) : getZonedDate(new Date(), timezone))
   }, [initialData, isOpen, setValue, timezone])
 
   const filteredCategories = categories.filter((c) => c.type === selectedType)
@@ -141,13 +141,10 @@ export function TransactionModal({
         : "/api/transactions"
       const method = isEditing ? "PATCH" : "POST"
 
-      // Keep the original time when the day was not changed.
-      const isSameDay = initialData && timezone && data.date === getZonedDate(new Date(initialData.date), timezone)
-
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isSameDay ? { ...data, date: initialData.date } : data),
+        body: JSON.stringify(data),
       })
 
       if (!res.ok) {

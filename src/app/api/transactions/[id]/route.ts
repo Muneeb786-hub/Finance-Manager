@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { getCalendarDate, submittedDateToUtc } from "@/lib/dates"
 import { TransactionSchema } from "@/lib/validations"
 
 export async function GET(
@@ -93,6 +94,11 @@ export async function PATCH(
       }
     }
 
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+    const timezone = profile?.timezone || "UTC"
+    // Keep the stored time when the day was not changed.
+    const isSameDay = date === getCalendarDate(existing.date, timezone)
+
     const updated = await db.transaction.update({
       where: { id },
       data: {
@@ -100,7 +106,7 @@ export async function PATCH(
         amount,
         categoryId,
         accountId: accountId || null,
-        date: new Date(date),
+        date: isSameDay ? existing.date : submittedDateToUtc(date, timezone),
         description,
         paymentMethod: paymentMethod || "OTHER",
         tags: tags || [],

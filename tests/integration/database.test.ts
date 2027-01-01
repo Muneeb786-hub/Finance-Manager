@@ -13,8 +13,9 @@ import { POST as approveSync } from "@/app/api/bank-sync/[id]/approve/route"
 import { POST as processRecurring } from "@/app/api/recurring-transactions/process/route"
 import { GET as exportData, DELETE as wipeData } from "@/app/api/account-data/route"
 import { POST as createBudget } from "@/app/api/budgets/route"
+import { POST as contribute } from "@/app/api/goals/[id]/contributions/route"
 import { POST as createRecurring } from "@/app/api/recurring-transactions/route"
-import { POST as createTransaction } from "@/app/api/transactions/route"
+import { GET as listTransactions, POST as createTransaction } from "@/app/api/transactions/route"
 import { PATCH as updateTransaction } from "@/app/api/transactions/[id]/route"
 import { POST as exportCsv } from "@/app/api/transactions/export/route"
 import { POST as importCsv } from "@/app/api/transactions/import/route"
@@ -337,5 +338,40 @@ describe.runIf(runDatabaseTests)("PostgreSQL-backed API integration", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("keeps picked days on their own date west of UTC without changing stored times", async () => {
+    const user = await database.user.create({ data: { email: `${marker}-west@example.com`, timezone: "America/New_York" } })
+    authState.userId = user.id
+    const category = await database.category.create({ data: { userId: user.id, name: "Rent", type: "EXPENSE" } })
+    const fields = { type: "EXPENSE" as const, amount: 5, categoryId: category.id }
+    const post = (body: unknown) => new Request("http://localhost", { method: "POST", body: JSON.stringify(body) })
+
+    const created = await (await createTransaction(post({ ...fields, date: "2026-09-01", description: "Picked" }))).json()
+    expect(created.date).toBe("2026-09-01T04:00:00.000Z")
+    const evening = await database.transaction.create({ data: { ...fields, userId: user.id, description: "Evening", date: new Date("2026-09-02T02:30:00.000Z") } })
+    await database.transaction.create({ data: { ...fields, userId: user.id, description: "Older", date: new Date("2026-09-01T00:00:00.000Z") } })
+    await database.transaction.create({ data: { ...fields, userId: user.id, description: "Next day", date: new Date("2026-09-02T00:00:00.000Z") } })
+
+    const listed = await (await listTransactions(new Request("http://localhost/api/transactions?startDate=2026-09-01&endDate=2026-09-01"))).json()
+    expect(listed.transactions.map((row: { description: string }) => row.description).sort()).toEqual(["Evening", "Older", "Picked"])
+    const csv = await (await exportCsv(post({ startDate: "2026-09-01", endDate: "2026-09-01" }))).text()
+    expect(csv).toContain("Older")
+    expect(csv).not.toContain("Next day")
+
+    const edit = async (date: string) =>
+      (await (await updateTransaction(post({ ...fields, date, description: "Edited" }), { params: Promise.resolve({ id: evening.id }) })).json()).date
+    expect(await edit("2026-09-01")).toBe("2026-09-02T02:30:00.000Z")
+    expect(await edit("2026-08-20")).toBe("2026-08-20T04:00:00.000Z")
+
+    const goal = await database.savingsGoal.create({ data: { userId: user.id, title: "Laptop", targetAmount: 500 } })
+    const deposit = await (await contribute(post({ amount: 5, date: "2026-09-01" }), { params: Promise.resolve({ id: goal.id }) })).json()
+    expect(deposit.contribution.date).toBe("2026-09-01T04:00:00.000Z")
+
+    const schedule = await (await createRecurring(post({ ...fields, description: "Rent", frequency: "YEARLY", startDate: "2026-09-01" }))).json()
+    expect(schedule.nextRunDate).toBe("2026-09-01T00:00:00.000Z")
+    await processRecurring()
+    const posted = await database.transaction.findFirstOrThrow({ where: { recurringTransactionId: schedule.id } })
+    expect(posted.date.toISOString()).toBe("2026-09-01T04:00:00.000Z")
   })
 })

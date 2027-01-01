@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { isDateOnly, pickedDayToUtc } from "@/lib/dates"
 import { advanceNextRunDate } from "@/lib/recurring"
 import { formatCurrency } from "@/lib/utils"
 
@@ -13,8 +14,9 @@ export async function POST() {
   const userId = (session.user as { id: string }).id
 
   try {
-    const profile = await db.user.findUnique({ where: { id: userId }, select: { preferredCurrency: true } })
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { preferredCurrency: true, timezone: true } })
     const currency = profile?.preferredCurrency || "USD"
+    const timezone = profile?.timezone || "UTC"
     const now = new Date()
     const dueSchedules = await db.recurringTransaction.findMany({
       where: { userId, isActive: true, nextRunDate: { lte: now } },
@@ -49,7 +51,7 @@ export async function POST() {
               accountId: current.accountId,
               description: `${current.description} (Recurring)`,
               paymentMethod: current.paymentMethod || "OTHER",
-              date: occurrenceDate,
+              date: isDateOnly(occurrenceDate) ? pickedDayToUtc(occurrenceDate.toISOString().slice(0, 10), timezone) : occurrenceDate,
               isRecurring: true,
               recurringTransactionId: current.id,
               occurrenceKey,

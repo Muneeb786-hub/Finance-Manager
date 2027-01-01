@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { getZonedDate } from "@/lib/dates"
+import { dateRangeConditions, getZonedDate, submittedDateToUtc } from "@/lib/dates"
 import { TransactionSchema } from "@/lib/validations"
 import { Prisma } from "@prisma/client"
 import { z } from "zod"
@@ -16,8 +16,8 @@ const TransactionQuerySchema = z.object({
   accountId: z.string().min(1).optional(),
   paymentMethod: z.string().max(50).optional(),
   tag: z.string().max(100).optional(),
-  startDate: z.coerce.date().optional(),
-  endDate: z.coerce.date().optional(),
+  startDate: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Invalid date").optional(),
+  endDate: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Invalid date").optional(),
   minAmount: z.coerce.number().finite().min(0).optional(),
   maxAmount: z.coerce.number().finite().min(0).optional(),
   sortBy: z.enum(["date", "amount", "type", "category"]).default("date"),
@@ -40,6 +40,8 @@ export async function GET(req: Request) {
   const { page, limit, search, type, categoryId, accountId, paymentMethod, tag, startDate, endDate, minAmount, maxAmount, sortBy, sortOrder } = parsedQuery.data
   const skip = (page - 1) * limit
 
+  const profile = startDate || endDate ? await db.user.findUnique({ where: { id: userId }, select: { timezone: true } }) : null
+
   const where: Prisma.TransactionWhereInput = {
     userId,
     ...(type ? { type } : {}),
@@ -47,14 +49,7 @@ export async function GET(req: Request) {
     ...(accountId ? { accountId } : {}),
     ...(paymentMethod ? { paymentMethod } : {}),
     ...(tag ? { tags: { has: tag } } : {}),
-    ...(startDate || endDate
-      ? {
-          date: {
-            ...(startDate ? { gte: startDate } : {}),
-            ...(endDate ? { lte: endDate } : {}),
-          },
-        }
-      : {}),
+    AND: dateRangeConditions(startDate, endDate, profile?.timezone || "UTC"),
     ...(minAmount || maxAmount
       ? {
           amount: {
@@ -171,18 +166,19 @@ export async function POST(req: Request) {
       }
     }
 
-    let txDate = new Date(date)
     const now = new Date()
     const profile = await db.user.findUnique({ where: { id: userId }, select: { timezone: true } })
     const timezone = profile?.timezone || "UTC"
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getZonedDate(txDate, timezone)
-    if (day === getZonedDate(now, timezone)) {
+    let txDate = submittedDateToUtc(date, timezone, now)
+    if (getZonedDate(txDate, timezone) === getZonedDate(now, timezone)) {
       txDate = now
     }
     let recurringId: string | null = null
 
     if (isRecurring) {
-      const nextRun = new Date(txDate)
+      // Schedules keep picked days at midnight UTC so that they do not shift with daylight saving time.
+      const startDate = txDate === now ? now : new Date(date)
+      const nextRun = new Date(startDate)
       nextRun.setMonth(nextRun.getMonth() + 1)
 
       const recurring = await db.recurringTransaction.create({
@@ -195,7 +191,7 @@ export async function POST(req: Request) {
           description,
           paymentMethod: paymentMethod || "OTHER",
           frequency: "MONTHLY",
-          startDate: txDate,
+          startDate,
           nextRunDate: nextRun,
           isActive: true,
           isSubscription: true,

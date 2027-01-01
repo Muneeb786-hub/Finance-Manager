@@ -8,7 +8,8 @@ import { TransactionModal } from "@/components/transactions/transaction-modal"
 import { DeleteConfirmModal } from "@/components/transactions/delete-confirm-modal"
 import { PendingSyncBanner } from "@/components/bank-sync/pending-sync-banner"
 import { CsvImportModal } from "@/components/transactions/csv-import-modal"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import { useCurrency } from "@/lib/currency-context"
 import {
   Plus,
@@ -27,6 +28,7 @@ import { toast } from "sonner"
 import type { CategoryDto, TransactionDto } from "@/types/api"
 
 export default function TransactionsPage() {
+  const { formatDate } = useTimezone()
   const { format } = useCurrency()
   const [transactions, setTransactions] = React.useState<TransactionDto[]>([])
   const [categories, setCategories] = React.useState<CategoryDto[]>([])

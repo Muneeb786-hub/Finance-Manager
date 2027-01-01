@@ -3,15 +3,22 @@
 import * as React from "react"
 import { useSession } from "next-auth/react"
 import { fetchJson } from "@/lib/api-client"
+import { formatDate as formatDateIn } from "@/lib/utils"
 
 interface TimezoneContextType {
   /** Timezone saved in the profile, or null until it has loaded. */
   timezone: string | null
   /** Use a timezone that has already been saved to the profile. */
   applyTimezone: (timezone: string) => void
+  /** Format a stored date as the day it belongs to in the saved timezone. */
+  formatDate: (date: Date | string) => string
 }
 
-const TimezoneContext = React.createContext<TimezoneContextType>({ timezone: null, applyTimezone: () => {} })
+const TimezoneContext = React.createContext<TimezoneContextType>({
+  timezone: null,
+  applyTimezone: () => {},
+  formatDate: (date) => formatDateIn(date),
+})
 
 export function TimezoneProvider({ children }: { children: React.ReactNode }) {
   const [timezone, setTimezone] = React.useState<string | null>(null)
@@ -33,7 +40,14 @@ export function TimezoneProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId])
 
-  const value = React.useMemo(() => ({ timezone, applyTimezone: setTimezone }), [timezone])
+  const value = React.useMemo(
+    () => ({
+      timezone,
+      applyTimezone: setTimezone,
+      formatDate: (date: Date | string) => formatDateIn(date, timezone || undefined),
+    }),
+    [timezone]
+  )
   return <TimezoneContext.Provider value={value}>{children}</TimezoneContext.Provider>
 }
 

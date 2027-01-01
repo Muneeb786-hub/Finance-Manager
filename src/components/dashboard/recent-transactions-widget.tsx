@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import { ArrowUpRight, ArrowDownRight, ChevronRight, Receipt } from "lucide-react"
 
 interface TransactionItem {
@@ -29,6 +30,7 @@ interface RecentTransactionsWidgetProps {
 }
 
 export function RecentTransactionsWidget({ transactions }: RecentTransactionsWidgetProps) {
+  const { formatDate } = useTimezone()
   return (
     <Card className="border-border/80 shadow-sm flex flex-col h-full">
       <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">

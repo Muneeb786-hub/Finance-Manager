@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { submittedDateToUtc } from "@/lib/dates"
 import { z } from "zod"
 import { addMoney, subtractMoney } from "@/lib/decimal"
 
@@ -77,7 +78,9 @@ export async function POST(
     }
 
     const { amount, type, note, date } = validation.data
-    const contributionDate = date ? new Date(date) : new Date()
+    const profile = await db.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+    const timezone = profile?.timezone || "UTC"
+    const contributionDate = date ? submittedDateToUtc(date, timezone) : new Date()
 
     let newCurrentAmount: number
     if (type === "CONTRIBUTION") {

@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, ArrowDownLeft, ArrowUpRight } from "lucide-react"
 import { toast } from "sonner"
-import { getZonedDate } from "@/lib/dates"
+import { getCalendarDate, getZonedDate } from "@/lib/dates"
 import { useTimezone } from "@/lib/timezone-context"
 import { RecurringScheduleData } from "./recurring-card"
 
@@ -110,7 +110,7 @@ export function RecurringModal({
         frequency: initialData.frequency,
         categoryId: initialData.category.id,
         accountId: initialData.account?.id || "",
-        startDate: new Date(initialData.startDate).toISOString().split("T")[0],
+        startDate: "",
         endDate: initialData.endDate
           ? new Date(initialData.endDate).toISOString().split("T")[0]
           : "",
@@ -133,7 +133,8 @@ export function RecurringModal({
 
   // Default to today in the timezone saved in the profile.
   React.useEffect(() => {
-    if (isOpen && timezone && !initialData) setValue("startDate", getZonedDate(new Date(), timezone))
+    if (!isOpen || !timezone) return
+    setValue("startDate", initialData ? getCalendarDate(new Date(initialData.startDate), timezone) : getZonedDate(new Date(), timezone))
   }, [initialData, isOpen, setValue, timezone])
 
   const filteredCategories = categories.filter((c) => c.type === currentType)

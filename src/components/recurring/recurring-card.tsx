@@ -3,7 +3,8 @@
 import * as React from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency } from "@/lib/utils"
+import { useTimezone } from "@/lib/timezone-context"
 import {
   Repeat,
   Calendar,
@@ -58,6 +59,7 @@ export function RecurringCard({
   onEdit,
   onDelete,
 }: RecurringCardProps) {
+  const { formatDate } = useTimezone()
   const isIncome = schedule.type === "INCOME"
 
   const formatFreq = (freq: string) => {
