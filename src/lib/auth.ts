@@ -3,7 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
 import { decryptTwoFactorSecret, encryptTwoFactorSecret, secureStoredBackupCodes, consumeTwoFactorToken, verifyAndConsumeBackupCode } from "@/lib/two-factor"
-import { checkRateLimit, configuredLimit, getClientAddress } from "@/lib/rate-limit"
+import { checkRateLimit, configuredLimit } from "@/lib/rate-limit"
 
 export const authOptions: NextAuthOptions = {
   session: {
@@ -20,16 +20,20 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
         twoFactorCode: { label: "2FA Code", type: "text" },
       },
-      async authorize(credentials, request) {
-        const address = getClientAddress(request)
-        const rate = checkRateLimit("login", address, configuredLimit("RATE_LIMIT_LOGIN_MAX", 10), 15 * 60 * 1000)
-        if (!rate.allowed) throw new Error("RATE_LIMITED")
+      async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
           return null
         }
+        const email = credentials.email.toLowerCase()
+
+        // Limit attempts per account. Address headers such as X-Forwarded-For come from the caller,
+        // so changing them must not buy more guesses. Unknown emails count too, so the limit does
+        // not reveal which accounts exist.
+        const rate = checkRateLimit("login", email.slice(0, 320), configuredLimit("RATE_LIMIT_LOGIN_MAX", 10), 15 * 60 * 1000)
+        if (!rate.allowed) throw new Error("RATE_LIMITED")
 
         const user = await db.user.findUnique({
-          where: { email: credentials.email.toLowerCase() },
+          where: { email },
         })
 
         if (!user || !user.passwordHash) {

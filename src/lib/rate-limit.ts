@@ -9,11 +9,14 @@ const globalBuckets = globalThis as unknown as {
 const buckets = globalBuckets.financeRateLimitBuckets ?? new Map<string, Bucket>()
 globalBuckets.financeRateLimitBuckets = buckets
 
+const SWEEP_THRESHOLD = 10_000
+
 export function configuredLimit(name: "RATE_LIMIT_LOGIN_MAX" | "RATE_LIMIT_WEBHOOK_MAX", fallback: number) {
   const value = Number(process.env[name])
   return Number.isInteger(value) && value > 0 ? value : fallback
 }
 
+// These headers are only as trustworthy as whoever sent them. Do not use this to protect sign-in.
 export function getClientAddress(request: { headers?: Headers | Record<string, unknown> }): string {
   const headers = request.headers
   const read = (name: string): string | null => {
@@ -38,6 +41,12 @@ export function checkRateLimit(
   const current = buckets.get(key)
 
   if (!current || current.resetAt <= now) {
+    // Callers choose the identity, so drop expired entries before the map grows too large.
+    if (buckets.size >= SWEEP_THRESHOLD) {
+      buckets.forEach((bucket, bucketKey) => {
+        if (bucket.resetAt <= now) buckets.delete(bucketKey)
+      })
+    }
     buckets.set(key, { count: 1, resetAt: now + windowMs })
     return { allowed: true, retryAfterSeconds: 0 }
   }
