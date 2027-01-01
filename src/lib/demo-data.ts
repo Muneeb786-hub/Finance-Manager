@@ -1,4 +1,5 @@
 import { db } from "@/lib/db"
+import { getZonedDate, getZonedParts, pickedDayToUtc } from "@/lib/dates"
 import { addMoney } from "@/lib/decimal"
 import { Prisma } from "@prisma/client"
 
@@ -53,9 +54,14 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
   }
 
   const primaryAccountId = accounts[0].id
+  // Build the calendar from the user's timezone. The server's own timezone must not move a date.
+  const { timezone } = await client.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } })
   const now = new Date()
-  const curYear = now.getFullYear()
-  const curMonth = now.getMonth() // 0-indexed
+  const today = getZonedDate(now, timezone)
+  const { year: curYear, month } = getZonedParts(now, timezone)
+  const curMonth = month - 1 // 0-indexed
+  // Like picked dates, goals and schedules are stored at midnight UTC.
+  const calendarDay = (year: number, monthIndex: number, day: number) => new Date(Date.UTC(year, monthIndex, day))
 
   // Generate transactions over past 3 months
   const demoTransactions = [
@@ -65,7 +71,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 4200,
       type: "INCOME" as const,
       categoryId: incomeCat?.id,
-      date: new Date(curYear, curMonth, 1),
+      date: calendarDay(curYear, curMonth, 1),
       paymentMethod: "DIRECT_DEPOSIT",
       tags: ["salary", "primary"],
     },
@@ -74,7 +80,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 1350,
       type: "EXPENSE" as const,
       categoryId: rentCat?.id,
-      date: new Date(curYear, curMonth, 2),
+      date: calendarDay(curYear, curMonth, 2),
       paymentMethod: "BANK_TRANSFER",
       tags: ["housing", "fixed"],
     },
@@ -83,7 +89,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 142.5,
       type: "EXPENSE" as const,
       categoryId: foodCat?.id,
-      date: new Date(curYear, curMonth, 5),
+      date: calendarDay(curYear, curMonth, 5),
       paymentMethod: "DEBIT_CARD",
       tags: ["food", "essentials"],
     },
@@ -92,7 +98,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 69.99,
       type: "EXPENSE" as const,
       categoryId: billsCat?.id,
-      date: new Date(curYear, curMonth, 7),
+      date: calendarDay(curYear, curMonth, 7),
       paymentMethod: "CREDIT_CARD",
       tags: ["utilities"],
     },
@@ -101,7 +107,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 85,
       type: "EXPENSE" as const,
       categoryId: transportCat?.id,
-      date: new Date(curYear, curMonth, 3),
+      date: calendarDay(curYear, curMonth, 3),
       paymentMethod: "DIGITAL_WALLET",
       tags: ["transit"],
     },
@@ -110,7 +116,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 68.25,
       type: "EXPENSE" as const,
       categoryId: entertainmentCat?.id,
-      date: new Date(curYear, curMonth, 4),
+      date: calendarDay(curYear, curMonth, 4),
       paymentMethod: "CREDIT_CARD",
       tags: ["social", "dining"],
     },
@@ -121,7 +127,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 4200,
       type: "INCOME" as const,
       categoryId: incomeCat?.id,
-      date: new Date(curYear, curMonth - 1, 1),
+      date: calendarDay(curYear, curMonth - 1, 1),
       paymentMethod: "DIRECT_DEPOSIT",
       tags: ["salary"],
     },
@@ -130,7 +136,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 1350,
       type: "EXPENSE" as const,
       categoryId: rentCat?.id,
-      date: new Date(curYear, curMonth - 1, 2),
+      date: calendarDay(curYear, curMonth - 1, 2),
       paymentMethod: "BANK_TRANSFER",
       tags: ["housing"],
     },
@@ -139,7 +145,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 380.4,
       type: "EXPENSE" as const,
       categoryId: foodCat?.id,
-      date: new Date(curYear, curMonth - 1, 15),
+      date: calendarDay(curYear, curMonth - 1, 15),
       paymentMethod: "DEBIT_CARD",
       tags: ["food"],
     },
@@ -148,7 +154,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 110.2,
       type: "EXPENSE" as const,
       categoryId: billsCat?.id,
-      date: new Date(curYear, curMonth - 1, 18),
+      date: calendarDay(curYear, curMonth - 1, 18),
       paymentMethod: "BANK_TRANSFER",
       tags: ["utilities"],
     },
@@ -159,7 +165,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 4200,
       type: "INCOME" as const,
       categoryId: incomeCat?.id,
-      date: new Date(curYear, curMonth - 2, 1),
+      date: calendarDay(curYear, curMonth - 2, 1),
       paymentMethod: "DIRECT_DEPOSIT",
       tags: ["salary"],
     },
@@ -168,7 +174,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 1350,
       type: "EXPENSE" as const,
       categoryId: rentCat?.id,
-      date: new Date(curYear, curMonth - 2, 2),
+      date: calendarDay(curYear, curMonth - 2, 2),
       paymentMethod: "BANK_TRANSFER",
       tags: ["housing"],
     },
@@ -177,7 +183,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
       amount: 340,
       type: "EXPENSE" as const,
       categoryId: foodCat?.id,
-      date: new Date(curYear, curMonth - 2, 14),
+      date: calendarDay(curYear, curMonth - 2, 14),
       paymentMethod: "DEBIT_CARD",
       tags: ["food"],
     },
@@ -192,7 +198,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
           categoryId: tx.categoryId,
           type: tx.type,
           amount: tx.amount,
-          date: tx.date,
+          date: pickedDayToUtc(tx.date.toISOString().slice(0, 10), timezone),
           description: tx.description,
           paymentMethod: tx.paymentMethod,
           tags: tx.tags,
@@ -255,7 +261,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
         title: "Emergency Rainy Day Reserve",
         targetAmount: 6000,
         currentAmount: 2400,
-        targetDate: new Date(curYear + 1, 5, 1),
+        targetDate: calendarDay(curYear + 1, 5, 1),
         color: "#10b981",
         icon: "shield",
         notes: "3 to 6 months of living expenses buffer",
@@ -278,7 +284,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
         title: "Japan Summer Trip",
         targetAmount: 3500,
         currentAmount: 1100,
-        targetDate: new Date(curYear + 1, 7, 15),
+        targetDate: calendarDay(curYear + 1, 7, 15),
         color: "#3b82f6",
         icon: "plane",
         notes: "Flights, hotel, and sightseeing budget",
@@ -309,8 +315,8 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
           amount: 1350,
           description: "Apartment Rent",
           frequency: "MONTHLY",
-          startDate: new Date(curYear, curMonth, 1),
-          nextRunDate: new Date(curYear, curMonth + 1, 1),
+          startDate: calendarDay(curYear, curMonth, 1),
+          nextRunDate: calendarDay(curYear, curMonth + 1, 1),
         },
       })
     }
@@ -325,8 +331,8 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
           amount: 4200,
           description: "Monthly Tech Salary",
           frequency: "MONTHLY",
-          startDate: new Date(curYear, curMonth, 1),
-          nextRunDate: new Date(curYear, curMonth + 1, 1),
+          startDate: calendarDay(curYear, curMonth, 1),
+          nextRunDate: calendarDay(curYear, curMonth + 1, 1),
         },
       })
     }
@@ -360,10 +366,9 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
     ]
 
     for (const sub of subList) {
-      const nextDate = new Date(curYear, curMonth, sub.dayOffset)
-      if (nextDate < now) {
-        nextDate.setMonth(nextDate.getMonth() + 1)
-      }
+      const thisMonth = calendarDay(curYear, curMonth, sub.dayOffset)
+      const isPastOrToday = thisMonth.toISOString().slice(0, 10) <= today
+      const nextDate = isPastOrToday ? calendarDay(curYear, curMonth + 1, sub.dayOffset) : thisMonth
 
       await client.recurringTransaction.create({
         data: {
@@ -374,7 +379,7 @@ export async function seedUserDemoData(userId: string, client: Prisma.Transactio
           amount: sub.amount,
           description: sub.description,
           frequency: "MONTHLY",
-          startDate: new Date(curYear, curMonth - 2, sub.dayOffset),
+          startDate: calendarDay(curYear, curMonth - 2, sub.dayOffset),
           nextRunDate: nextDate,
           isSubscription: true,
           paymentMethod: "CREDIT_CARD",
