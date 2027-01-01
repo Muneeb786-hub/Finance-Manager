@@ -16,10 +16,11 @@ Application calculations use Decimal helpers. JSON responses remain numeric for 
 - Recurring occurrence uniqueness: `Transaction.occurrenceKey`
 - CSV duplicate uniqueness: `Transaction.importFingerprint`
 - Demo webhook uniqueness: user and `PendingSyncTransaction.sourceFingerprint`
+- Single-use authenticator codes: user, time step, and code in `UsedTwoFactorCode`
 - Approved sync linkage: unique `PendingSyncTransaction.transactionId`
 
 ## Migration Strategy
 
-Fresh databases run `npx prisma migrate deploy`. Existing databases created through `prisma db push` must first mark `20260901000000_initial` as applied; `20260914000100_financial_integrity` then preserves and casts existing values. See the root README for exact commands.
+Fresh databases run `npx prisma migrate deploy`. Existing databases created through `prisma db push` must first mark `20260901000000_initial` as applied; `20260914000100_financial_integrity` then preserves and casts existing values, and later migrations apply normally. See the root README for exact commands.
 
 Do not use `prisma db push` as the normal shared or deployed workflow. Create reviewed migrations for subsequent schema changes.

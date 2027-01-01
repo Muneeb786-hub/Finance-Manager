@@ -126,7 +126,9 @@ test("enables 2FA and signs back in with an authenticator code", async ({ page }
   const secret = await setupDialog.locator("input[readonly]").inputValue()
   expect(secret).toMatch(/^[A-Z2-7]{16,}$/)
 
-  await setupDialog.getByLabel("Enter 6-Digit Code from App").fill(generateSync({ secret }))
+  const setupEpoch = Math.floor(Date.now() / 1000)
+  const setupCode = generateSync({ secret, epoch: setupEpoch })
+  await setupDialog.getByLabel("Enter 6-Digit Code from App").fill(setupCode)
   await setupDialog.getByRole("button", { name: "Activate 2FA" }).click()
   await expect(setupDialog.getByText("2FA is now active!")).toBeVisible()
   await expect(setupDialog.getByText(/^[0-9A-F]{4}-[0-9A-F]{4}$/)).toHaveCount(8)
@@ -147,12 +149,13 @@ test("enables 2FA and signs back in with an authenticator code", async ({ page }
   await expect(codeInput).toBeVisible()
   expect(await (await page.request.get("/api/auth/session")).json()).toEqual({})
 
-  const currentCode = generateSync({ secret })
-  await codeInput.fill(currentCode === "000000" ? "111111" : "000000")
+  // The code that turned 2FA on must not work a second time.
+  await codeInput.fill(setupCode)
   await page.getByRole("button", { name: "Verify & Sign In" }).click()
   await expect(page.getByText("Invalid 6-digit verification code.")).toBeVisible()
 
-  await codeInput.fill(generateSync({ secret }))
+  // The following code is already accepted, as it would be from a clock running slightly fast.
+  await codeInput.fill(generateSync({ secret, epoch: setupEpoch + 30 }))
   await page.getByRole("button", { name: "Verify & Sign In" }).click()
   await expect(page).toHaveURL(/\/dashboard/)
   await expect(page.getByText(email)).toBeVisible()

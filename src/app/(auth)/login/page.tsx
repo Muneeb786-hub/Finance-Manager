@@ -98,7 +98,7 @@ export default function LoginPage() {
         setAuthError(
           isBackupMode
             ? "Invalid or already consumed backup code. Please try another code."
-            : "Invalid 6-digit verification code. Make sure your device time is synchronized."
+            : "Invalid 6-digit verification code. Each code works once, so wait for a new one or check your device time."
         )
         setIsLoading(false)
         return

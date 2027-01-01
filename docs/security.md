@@ -9,7 +9,7 @@
 
 ## Two-Factor Authentication
 
-TOTP secrets are encrypted with AES-256-GCM using `TWO_FACTOR_ENCRYPTION_KEY`. Recovery codes are bcrypt hashes and are consumed using a compare-and-swap update. Disabling or replacing 2FA requires password reauthentication. Never log secrets, recovery codes, passwords, or QR payloads.
+TOTP secrets are encrypted with AES-256-GCM using `TWO_FACTOR_ENCRYPTION_KEY`. Each code works once across setup, sign-in, and disabling 2FA: accepted codes are inserted into `UsedTwoFactorCode`, whose primary key lets only one concurrent request win. Recovery codes are bcrypt hashes and are consumed using a compare-and-swap update. Disabling or replacing 2FA requires password reauthentication. Never log secrets, recovery codes, passwords, or QR payloads.
 
 ## Demo SMS Sync
 

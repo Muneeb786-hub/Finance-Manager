@@ -2,6 +2,7 @@ import { generateSecret, generateURI, verifySync } from "otplib"
 import QRCode from "qrcode"
 import crypto from "crypto"
 import bcrypt from "bcryptjs"
+import type { Prisma } from "@prisma/client"
 
 export interface TwoFactorSetupData {
   secret: string
@@ -67,13 +68,21 @@ export async function generateTwoFactorSetup(userEmail: string): Promise<TwoFact
   }
 }
 
+// Used codes are kept for 10 minutes, well past the 90 seconds or so that a code can be accepted.
+const USED_CODE_RETENTION_STEPS = 20
+
+function cleanTwoFactorToken(token: string): string {
+  return token.trim().replace(/\s+/g, "")
+}
+
 /**
- * Verify a 6-digit TOTP token against a user's secret
+ * Find the 30-second time step a 6-digit TOTP token belongs to, or null if it is not valid now.
+ * This does not check for reuse. Use consumeTwoFactorToken wherever a code grants something.
  */
-export function verifyTwoFactorToken(token: string, secret: string): boolean {
-  if (!token || !secret) return false
-  const cleanToken = token.trim().replace(/\s+/g, "")
-  if (cleanToken.length !== 6) return false
+function matchTwoFactorTimeStep(token: string, secret: string): number | null {
+  if (!token || !secret) return null
+  const cleanToken = cleanTwoFactorToken(token)
+  if (cleanToken.length !== 6) return null
 
   try {
     const result = verifySync({
@@ -82,10 +91,42 @@ export function verifyTwoFactorToken(token: string, secret: string): boolean {
       // Accept one adjacent 30-second step for normal authenticator/device clock drift.
       epochTolerance: 30,
     })
-    return Boolean(result && result.valid)
+    return result.valid && "timeStep" in result ? result.timeStep : null
   } catch (err) {
-    return false
+    return null
   }
+}
+
+/**
+ * Verify a 6-digit TOTP token against a user's secret, without marking it as used
+ */
+export function verifyTwoFactorToken(token: string, secret: string): boolean {
+  return matchTwoFactorTimeStep(token, secret) !== null
+}
+
+/**
+ * Verify a TOTP token and mark it as used. Returns false if it is invalid or was already accepted.
+ * The insert decides the winner, so only one of several concurrent requests can use a code.
+ */
+export async function consumeTwoFactorToken(
+  client: Prisma.TransactionClient,
+  userId: string,
+  token: string,
+  secret: string
+): Promise<boolean> {
+  const timeStep = matchTwoFactorTimeStep(token, secret)
+  if (timeStep === null) return false
+
+  const { count } = await client.usedTwoFactorCode.createMany({
+    data: [{ userId, timeStep, code: cleanTwoFactorToken(token) }],
+    skipDuplicates: true,
+  })
+  if (count !== 1) return false
+
+  await client.usedTwoFactorCode.deleteMany({
+    where: { userId, timeStep: { lt: timeStep - USED_CODE_RETENTION_STEPS } },
+  })
+  return true
 }
 
 /**

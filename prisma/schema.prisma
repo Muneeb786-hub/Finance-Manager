@@ -67,8 +67,19 @@ model User {
   twoFactorEnabled        Boolean                  @default(false)
   twoFactorSecret         String?
   twoFactorBackupCodes    String[]                 @default([])
+  usedTwoFactorCodes      UsedTwoFactorCode[]
 
   @@index([email])
+}
+
+// Authenticator codes that were already accepted. The primary key makes each one single-use.
+model UsedTwoFactorCode {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeStep Int
+  code     String
+
+  @@id([userId, timeStep, code])
 }
 
 model Account {

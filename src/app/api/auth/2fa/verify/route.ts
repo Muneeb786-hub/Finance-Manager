@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { encryptTwoFactorSecret, verifyTwoFactorToken, generateBackupCodes, hashBackupCodes } from "@/lib/two-factor"
+import { encryptTwoFactorSecret, verifyTwoFactorToken, consumeTwoFactorToken, generateBackupCodes, hashBackupCodes } from "@/lib/two-factor"
 import { checkRateLimit, getClientAddress, rateLimitResponse } from "@/lib/rate-limit"
 import { z } from "zod"
 import bcrypt from "bcryptjs"
@@ -48,14 +48,25 @@ export async function POST(req: Request) {
     const backupCodes = generateBackupCodes(8)
     const backupCodeHashes = await hashBackupCodes(backupCodes)
 
-    await db.user.update({
-      where: { id: userId },
-      data: {
-        twoFactorEnabled: true,
-        twoFactorSecret: encryptTwoFactorSecret(secret),
-        twoFactorBackupCodes: backupCodeHashes,
-      },
+    // Use up the code and enable 2FA together, so this code can't also sign in.
+    const enabled = await db.$transaction(async (tx) => {
+      if (!(await consumeTwoFactorToken(tx, userId, code, secret))) return false
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          twoFactorEnabled: true,
+          twoFactorSecret: encryptTwoFactorSecret(secret),
+          twoFactorBackupCodes: backupCodeHashes,
+        },
+      })
+      return true
     })
+    if (!enabled) {
+      return NextResponse.json(
+        { message: "This code was already used or has expired. Wait for a new code and try again." },
+        { status: 400 }
+      )
+    }
 
     return NextResponse.json({
       success: true,

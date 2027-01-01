@@ -11,7 +11,7 @@
     "start": "next start -p 3004",
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run",
-    "test:integration": "RUN_DATABASE_TESTS=true vitest run tests/integration/database.test.ts",
+    "test:integration": "RUN_DATABASE_TESTS=true vitest run tests/integration",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "prisma:generate": "prisma generate",

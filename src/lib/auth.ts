@@ -2,7 +2,7 @@ import { NextAuthOptions } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
-import { decryptTwoFactorSecret, encryptTwoFactorSecret, secureStoredBackupCodes, verifyTwoFactorToken, verifyAndConsumeBackupCode } from "@/lib/two-factor"
+import { decryptTwoFactorSecret, encryptTwoFactorSecret, secureStoredBackupCodes, consumeTwoFactorToken, verifyAndConsumeBackupCode } from "@/lib/two-factor"
 import { checkRateLimit, configuredLimit, getClientAddress } from "@/lib/rate-limit"
 
 export const authOptions: NextAuthOptions = {
@@ -52,7 +52,7 @@ export const authOptions: NextAuthOptions = {
           let isCodeValid = false
           if (user.twoFactorSecret) {
             const decryptedSecret = decryptTwoFactorSecret(user.twoFactorSecret)
-            isCodeValid = verifyTwoFactorToken(twoFactorCode, decryptedSecret)
+            isCodeValid = await consumeTwoFactorToken(db, user.id, twoFactorCode, decryptedSecret)
             if (isCodeValid && !user.twoFactorSecret.startsWith("enc:v1:")) {
               await db.user.update({ where: { id: user.id }, data: { twoFactorSecret: encryptTwoFactorSecret(decryptedSecret) } })
             }

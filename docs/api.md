@@ -12,7 +12,7 @@ All protected routes require an active NextAuth session cookie (`next-auth.sessi
 - `POST /api/auth/change-password`: Verify current password and securely hash new password credentials.
 - `GET /api/auth/2fa/status`: Return whether TOTP is enabled and the number of unused recovery codes.
 - `POST /api/auth/2fa/setup`: Generate a temporary TOTP enrollment QR payload.
-- `POST /api/auth/2fa/verify`: Verify enrollment, encrypt the secret, and return one-time recovery codes.
+- `POST /api/auth/2fa/verify`: Verify enrollment with an unused code, encrypt the secret, and return one-time recovery codes.
 - `POST /api/auth/2fa/disable`: Reauthenticate with the current password and disable TOTP.
 
 ## Accounts & Categories
