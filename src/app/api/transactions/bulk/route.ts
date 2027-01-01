@@ -5,7 +5,8 @@ import { db } from "@/lib/db"
 import { z } from "zod"
 
 const BulkDeleteSchema = z.object({
-  ids: z.array(z.string()).min(1, "At least one ID must be provided"),
+  // The limit stops an oversized list before every item in it is checked.
+  ids: z.array(z.string()).min(1, "At least one ID must be provided").max(10_000, "Delete at most 10,000 transactions at a time"),
 })
 
 export async function DELETE(req: Request) {

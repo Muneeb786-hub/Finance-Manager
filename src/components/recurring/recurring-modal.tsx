@@ -65,7 +65,7 @@ export function RecurringModal({
     watch,
     reset,
     formState: { errors },
-  } = useForm<RecurringFormValues>({
+  } = useForm<z.input<typeof RecurringTransactionSchema>, unknown, RecurringFormValues>({
     resolver: zodResolver(RecurringTransactionSchema),
     defaultValues: {
       type: "EXPENSE",

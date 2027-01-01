@@ -20,7 +20,8 @@ export const TransactionSchema = z.object({
   date: z.string().min(1, "Date is required"),
   description: z.string().min(1, "Description is required"),
   paymentMethod: z.string().default("OTHER"),
-  tags: z.array(z.string()).default([]),
+  // The limit stops an oversized list before every item in it is checked.
+  tags: z.array(z.string()).max(1_000, "Use at most 1,000 tags").default([]),
   isRecurring: z.boolean().default(false),
 })
 
@@ -84,7 +85,7 @@ export const ChangePasswordSchema = z.object({
 
 export const AccountDataWipeSchema = z.object({
   confirmationPhrase: z.literal("DELETE MY DATA", {
-    errorMap: () => ({ message: 'Please type "DELETE MY DATA" exactly to confirm' }),
+    error: 'Please type "DELETE MY DATA" exactly to confirm',
   }),
 })
 

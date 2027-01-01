@@ -56,7 +56,7 @@ export function GoalModal({
     watch,
     reset,
     formState: { errors },
-  } = useForm<GoalFormValues>({
+  } = useForm<z.input<typeof SavingsGoalSchema>, unknown, GoalFormValues>({
     resolver: zodResolver(SavingsGoalSchema),
     defaultValues: {
       title: "",

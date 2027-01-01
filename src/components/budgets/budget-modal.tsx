@@ -85,7 +85,7 @@ export function BudgetModal({
     watch,
     reset,
     formState: { errors },
-  } = useForm<BudgetFormValues>({
+  } = useForm<z.input<typeof BudgetSchema>, unknown, BudgetFormValues>({
     resolver: zodResolver(BudgetSchema),
     defaultValues: {
       categoryId: "",
@@ -422,7 +422,7 @@ export function BudgetModal({
             <div className="flex items-center justify-between">
               <Label htmlFor="alertThreshold">Alert Warning Threshold</Label>
               <span className="text-xs text-muted-foreground font-mono">
-                {watch("alertThreshold") || 80}%
+                {String(watch("alertThreshold") || 80)}%
               </span>
             </div>
             <Input

@@ -2,6 +2,11 @@
 
 All notable changes to the Personal Finance Manager project will be documented in this file.
 
+## [Unreleased]
+### Security
+- Updated Zod to 4.6.6 and `@hookform/resolvers` to 5.2.2 so an oversized list can no longer use up memory during validation (GHSA-mrhx-c7xc-m3w5).
+- A transaction accepts at most 1,000 tags, and a bulk delete at most 10,000 IDs.
+
 ## [1.0.0] - 2027-01-01
 ### Added
 - Fixed-precision PostgreSQL money migration with backward-compatible JSON serialization.

@@ -65,7 +65,7 @@ export function TransactionModal({
     setValue,
     reset,
     formState: { errors },
-  } = useForm<TransactionFormValues>({
+  } = useForm<z.input<typeof TransactionSchema>, unknown, TransactionFormValues>({
     resolver: zodResolver(TransactionSchema),
     defaultValues: {
       type: "EXPENSE",

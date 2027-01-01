@@ -10,14 +10,22 @@ const ImportRequestSchema = z.object({
   confirm: z.boolean().default(false),
 })
 
+// The import preview shows these messages.
+const requiredText = () => z.string("Required")
+const filledText = () => requiredText().trim().min(1, "String must contain at least 1 character(s)")
+
 const RowSchema = z.object({
   id: z.string().trim().optional(),
-  type: z.string().transform((value) => value.toUpperCase()).pipe(z.enum(["INCOME", "EXPENSE"])),
-  amount: z.coerce.number().finite().positive(),
-  date: z.string(),
+  type: requiredText().transform((value) => value.toUpperCase()).pipe(z.enum(["INCOME", "EXPENSE"], {
+    error: (issue) => `Invalid enum value. Expected 'INCOME' | 'EXPENSE', received '${issue.input}'`,
+  })),
+  amount: z.coerce.number({
+    error: (issue) => Number.isNaN(issue.input) ? "Expected number, received nan" : "Number must be finite",
+  }).positive("Number must be greater than 0"),
+  date: requiredText(),
   timeutc: z.string().trim().optional(),
-  category: z.string().trim().min(1),
-  description: z.string().trim().min(1),
+  category: filledText(),
+  description: filledText(),
   account: z.string().trim().optional(),
   paymentmethod: z.string().trim().optional(),
   tags: z.string().optional(),
